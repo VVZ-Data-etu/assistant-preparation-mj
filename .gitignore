@@ -1,0 +1,17 @@
+# Secrets : jamais sur Git (énoncé §5 : aucune clé API dans le dépôt)
+.env
+.streamlit/secrets.toml
+
+# Environnement Python
+.venv/
+__pycache__/
+*.pyc
+
+# Traces d'exécution (contiennent les demandes du MJ et les coûts réels)
+traces.jsonl
+
+# Fichiers système et éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
