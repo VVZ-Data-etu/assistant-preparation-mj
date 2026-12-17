@@ -1,0 +1,413 @@
+"""
+Accès au modèle de langage (LLM), partagé par tous les scripts du labo.
+
+- La configuration vient du fichier .env (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL).
+- On utilise le SDK "openai" car Groq, Ollama (et beaucoup d'autres) parlent
+  le même "dialecte" : changer de fournisseur = changer le .env, pas le code.
+- Chaque appel est enregistré (tokens, agent, durée) dans JOURNAL (en mémoire)
+  et dans le fichier traces.jsonl (utilisé par lab3_couts_securite/mesure_couts.py).
+
+Fonctions principales :
+    chat(messages, tools=None, agent="?")  -> message renvoyé par le modèle
+    resume_couts(prix_input, prix_output)  -> affiche les tokens et le coût
+
+Surveillance (séance 4, voir observabilite/) :
+    definir_budget(max_tokens, max_appels) -> plafond PAR DEMANDE, dans le code (désactivé par défaut)
+    consommation()                         -> tokens et appels de la demande en cours
+    lire_traces(dernieres=None)            -> relit traces.jsonl (une ligne par appel)
+"""
+
+import json
+import os
+import sys
+import time
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+import openai
+from dotenv import load_dotenv
+from rich.markup import escape
+from rich.table import Table
+
+from common import traces
+
+# --- Configuration ----------------------------------------------------------
+
+RACINE = Path(__file__).resolve().parent.parent      # le dossier code/
+load_dotenv(RACINE / ".env")                           # les variables déjà définies gardent la priorité
+
+BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+API_KEY = os.getenv("LLM_API_KEY", "")
+MODELE = os.getenv("LLM_MODEL", "qwen/qwen3.8-27b")
+
+FICHIER_TRACES = RACINE / "traces.jsonl"
+JOURNAL = []                                 # un dictionnaire par appel au modèle
+ATTENTES_429 = [2, 5, 10, 20]                # secondes d'attente entre les essais si 429
+
+# Identifiant de la "demande utilisateur" en cours (pour calculer un coût par demande)
+demande_en_cours = uuid.uuid4().hex[:8]
+
+
+def _entier_env(nom):
+    """Lit un nombre entier dans le .env (ou None si la variable est absente ou vide)."""
+    valeur = os.getenv(nom, "").strip().replace("_", "")
+    return int(valeur) if valeur.isdigit() else None
+
+
+# Plafonds PAR DEMANDE (None = pas de plafond, c'est le réglage par défaut).
+# Se règlent dans le code avec definir_budget(), ou dans le .env (LLM_BUDGET_TOKENS, LLM_BUDGET_APPELS).
+BUDGET = {"tokens": _entier_env("LLM_BUDGET_TOKENS"), "appels": _entier_env("LLM_BUDGET_APPELS")}
+
+
+class ErreurLLM(Exception):
+    """Erreur de configuration ou d'appel au LLM, avec un message clair en français."""
+
+    def __init__(self, message="", code="llm"):
+        super().__init__(message)
+        self.code = code  # court et sans donnée personnelle : c'est lui qui est écrit dans traces.jsonl
+
+
+class BudgetDepasse(ErreurLLM):
+    """Le plafond de tokens ou d'appels de la demande en cours est atteint : l'agent est arrêté."""
+
+
+def nouvelle_demande():
+    """À appeler au début de chaque nouvelle demande de l'utilisateur."""
+    global demande_en_cours
+    demande_en_cours = uuid.uuid4().hex[:8]
+    return demande_en_cours
+
+
+def verifier_configuration():
+    """Renvoie None si la configuration semble correcte, sinon un message d'erreur."""
+    en_local = "localhost" in BASE_URL or "127.0.0.1" in BASE_URL
+    if not en_local and (not API_KEY or "collez-votre-cle" in API_KEY):
+        return ("Aucune clé API trouvée.\n"
+                "  1. Copiez le fichier .env.example en .env (dans le dossier code/)\n"
+                "  2. Collez votre clé dans LLM_API_KEY=...\n"
+                "  (Groq : https://console.groq.com/keys)")
+    return None
+
+
+_client = None
+
+
+def client():
+    """Crée le client une seule fois (on vérifie d'abord la configuration)."""
+    global _client
+    if _client is None:
+        probleme = verifier_configuration()
+        if probleme:
+            raise ErreurLLM(probleme, code="config")
+        _client = openai.OpenAI(
+            base_url=BASE_URL,
+            api_key=API_KEY or "ollama",
+            max_retries=0,   # on gère nous-mêmes les nouvelles tentatives (voir chat)
+            timeout=120,
+        )
+    return _client
+
+
+# --- Appel au modèle --------------------------------------------------------
+
+def chat(messages, tools=None, agent="?", temperature=0.3):
+    """
+    Envoie la conversation `messages` au modèle et renvoie son message de réponse.
+
+    - tools : liste de schémas d'outils (format OpenAI), ou None
+    - agent : nom de l'agent qui fait l'appel (pour les traces et les coûts)
+
+    Le message renvoyé a deux attributs utiles :
+        .content     -> le texte de la réponse (peut être vide)
+        .tool_calls  -> la liste des outils que le modèle veut appeler (ou None)
+    """
+    parametres = {"model": MODELE, "messages": messages, "temperature": temperature}
+    if tools:
+        parametres["tools"] = tools
+        parametres["tool_choice"] = "auto"
+
+    try:
+        _verifier_budget(agent)  # plafond dans le code : ne fait rien si aucun budget n'est réglé
+        reponse, debut, essais = _appeler(parametres, agent)
+    except ErreurLLM as erreur:
+        if erreur.code != "config":         # pas de clé : rien n'a été envoyé, rien à noter
+            _enregistrer_erreur(agent, erreur)  # l'erreur aussi laisse une ligne dans traces.jsonl
+        raise
+
+    duree = time.time() - debut
+    message = reponse.choices[0].message
+    _enregistrer_usage(reponse, agent, duree, debut=debut, essais=essais,
+                       outils_dispo=len(tools) if tools else 0,
+                       outils_demandes=[appel.function.name for appel in (message.tool_calls or [])],
+                       outils_en_erreur=_outils_en_erreur(messages))
+    return message
+
+
+def _appeler(parametres, agent):
+    """Envoie la requête, réessaie après une erreur 429, traduit les autres erreurs en ErreurLLM.
+    Renvoie (réponse, heure de début du dernier essai, nombre d'essais)."""
+    for essai in range(len(ATTENTES_429) + 1):
+        debut = time.time()
+        try:
+            return client().chat.completions.create(**parametres), debut, essai + 1
+        except openai.RateLimitError:
+            if essai == len(ATTENTES_429):
+                raise ErreurLLM("Limite de débit (erreur 429) toujours atteinte après plusieurs essais.\n"
+                                "  Attendez une minute, ou changez de fournisseur dans le .env.", code="429")
+            attente = ATTENTES_429[essai]
+            traces.tracer(agent, "INFO", f"Erreur 429 (trop de requêtes) : nouvelle tentative dans {attente} s...")
+            time.sleep(attente)
+        except openai.AuthenticationError:
+            raise ErreurLLM("Clé API refusée (erreur 401).\n"
+                            "  Vérifiez LLM_API_KEY dans le fichier .env (pas d'espace, pas de guillemets)\n"
+                            "  et que la clé correspond bien au fournisseur de LLM_BASE_URL.", code="401") from None
+        except openai.PermissionDeniedError:
+            raise ErreurLLM("Accès refusé (erreur 403) : votre compte n'a pas accès à ce modèle\n"
+                            f"  ({MODELE}). Vérifiez LLM_MODEL ou les droits de votre plan.", code="403") from None
+        except openai.NotFoundError:
+            raise ErreurLLM(f"Modèle ou adresse introuvable (erreur 404) : modèle '{MODELE}' sur {BASE_URL}.\n"
+                            "  Vérifiez LLM_MODEL et LLM_BASE_URL. Avec Ollama : ollama pull <modèle>.", code="404") from None
+        except openai.APIConnectionError:
+            raise ErreurLLM(f"Impossible de joindre {BASE_URL}.\n"
+                            "  Vérifiez votre connexion internet (ou, avec Ollama, que 'ollama serve' tourne).",
+                            code="connexion") from None
+        except openai.BadRequestError as e:
+            # Groq refuse lui-même un appel d'outil invalide (nom d'outil inventé...) : on redemande
+            if "tool_use_failed" in str(e) and essai < len(ATTENTES_429):
+                traces.tracer(agent, "INFO", "Appel d'outil invalide refusé par le fournisseur : nouvelle tentative...")
+                continue
+            raise ErreurLLM(f"Requête refusée par le fournisseur (erreur 400) :\n  {e}\n"
+                            "  Si le message parle de 'tools' : ce modèle ne sait pas appeler d'outils,\n"
+                            "  choisissez-en un autre dans le .env.", code="400") from None
+    raise ErreurLLM("Le fournisseur a refusé tous les essais d'appel d'outil (erreur 400).", code="400")
+
+
+def _outils_en_erreur(messages):
+    """Noms des outils dont le résultat, juste renvoyé au modèle (fin de `messages`), est une erreur."""
+    noms = []
+    for message in reversed(messages):
+        if not isinstance(message, dict) or message.get("role") != "tool":
+            break  # on ne regarde que les résultats du dernier tour
+        contenu = str(message.get("content", "")).strip()
+        try:
+            en_erreur = "erreur" in json.loads(contenu)        # {"erreur": "..."} renvoyé par l'outil
+        except (ValueError, TypeError):
+            en_erreur = contenu.lower().startswith("erreur")   # "Erreur : ..." renvoyé par la boucle
+        if en_erreur:
+            noms.append(message.get("name", "?"))
+    return list(reversed(noms))
+
+
+def _ecrire_trace(entree):
+    """Ajoute une ligne JSON à traces.jsonl."""
+    try:
+        with open(FICHIER_TRACES, "a", encoding="utf-8") as fichier:
+            fichier.write(json.dumps(entree, ensure_ascii=False) + "\n")
+    except OSError:
+        pass  # pas grave si le fichier ne peut pas être écrit
+
+
+def _enregistrer_usage(reponse, agent, duree, debut=None, **details):
+    """Note les tokens consommés dans JOURNAL et dans traces.jsonl.
+    details : outils_dispo, outils_demandes, outils_en_erreur, essais (lus par observabilite/)."""
+    usage = reponse.usage
+    entree = {
+        "horodatage": datetime.now().isoformat(timespec="seconds"),
+        "demande": demande_en_cours,
+        "agent": agent,
+        "modele": MODELE,
+        "prompt_tokens": usage.prompt_tokens if usage else 0,
+        "completion_tokens": usage.completion_tokens if usage else 0,
+        "duree_s": round(duree, 2),
+    }
+    if debut is not None:
+        entree["debut"] = datetime.fromtimestamp(debut).isoformat(timespec="milliseconds")
+    entree.update(details)
+    JOURNAL.append(entree)
+    _ecrire_trace(entree)
+
+    traces.tracer(agent, "LLM",
+                  f"appel au modèle : {entree['prompt_tokens']} tokens envoyés, "
+                  f"{entree['completion_tokens']} reçus, {entree['duree_s']} s",
+                  prompt_tokens=entree["prompt_tokens"],
+                  completion_tokens=entree["completion_tokens"])
+
+
+def _enregistrer_erreur(agent, erreur):
+    """Une ligne dans traces.jsonl pour l'erreur qui arrête l'appel : 0 token, et un code court
+    (jamais le message complet, qui pourrait contenir des données)."""
+    _ecrire_trace({
+        "horodatage": datetime.now().isoformat(timespec="seconds"),
+        "demande": demande_en_cours,
+        "agent": agent,
+        "modele": MODELE,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "duree_s": 0.0,
+        "debut": datetime.now().isoformat(timespec="milliseconds"),
+        "erreur": getattr(erreur, "code", "llm"),
+    })
+
+
+# --- Budget : un plafond dans le code, pas dans le prompt ---------------------
+
+def definir_budget(max_tokens=None, max_appels=None):
+    """
+    Plafonds PAR DEMANDE (llm.nouvelle_demande() remet les compteurs à zéro).
+    Au-delà, chat() refuse l'appel suivant et lève BudgetDepasse (une ErreurLLM) :
+    l'agent s'arrête proprement, quoi que dise le modèle. None = pas de plafond.
+        definir_budget(max_tokens=15_000)    # tokens entrée + sortie, tous agents confondus
+        definir_budget(max_appels=20)        # nombre d'appels au LLM
+    """
+    BUDGET["tokens"], BUDGET["appels"] = max_tokens, max_appels
+
+
+def consommation(demande=None):
+    """Tokens (entrée + sortie) et appels au LLM déjà consommés par une demande (par défaut : la demande en cours)."""
+    demande = demande or demande_en_cours
+    appels = [e for e in JOURNAL if e.get("demande") == demande]
+    return {"appels": len(appels),
+            "tokens": sum(e.get("prompt_tokens", 0) + e.get("completion_tokens", 0) for e in appels)}
+
+
+def _verifier_budget(agent):
+    """Appelée AVANT chaque appel au modèle : arrête tout si la demande a déjà atteint son plafond."""
+    if BUDGET["tokens"] is None and BUDGET["appels"] is None:
+        return
+    conso = consommation()
+    if BUDGET["tokens"] is not None and conso["tokens"] >= BUDGET["tokens"]:
+        raison = f"{conso['tokens']} tokens consommés, plafond {BUDGET['tokens']}"
+    elif BUDGET["appels"] is not None and conso["appels"] >= BUDGET["appels"]:
+        raison = f"{conso['appels']} appels au LLM, plafond {BUDGET['appels']}"
+    else:
+        return
+    traces.tracer(agent, "INFO", f"Budget de la demande atteint ({raison}) : arrêt avant l'appel suivant.")
+    raise BudgetDepasse(f"Budget de la demande atteint ({raison}).\n"
+                        "  L'agent a été arrêté par le code (llm.definir_budget ou LLM_BUDGET_... dans le .env).",
+                        code="budget")
+
+
+def lire_traces(dernieres=None, fichier=None):
+    """
+    Relit traces.jsonl : une liste de dictionnaires, un par ligne (appel au LLM ou erreur).
+    dernieres : ne garder que les N dernières demandes.
+    """
+    fichier = Path(fichier) if fichier else FICHIER_TRACES
+    if not fichier.exists():
+        return []
+    lignes = []
+    with open(fichier, encoding="utf-8") as f:
+        for ligne in f:
+            try:
+                entree = json.loads(ligne)
+            except ValueError:
+                continue  # ligne abîmée : on l'ignore
+            if isinstance(entree, dict) and "demande" in entree:
+                lignes.append(entree)
+    if dernieres:
+        ordre = list(dict.fromkeys(e["demande"] for e in lignes))  # demandes, dans l'ordre d'apparition
+        gardees = set(ordre[-dernieres:])
+        lignes = [e for e in lignes if e["demande"] in gardees]
+    return lignes
+
+
+# --- Petites aides pour construire les messages -----------------------------
+
+def schema_outil(nom, description, proprietes, requis=None):
+    """
+    Construit la description d'un outil au format attendu par le modèle.
+    proprietes : {"ville": {"type": "string", "description": "..."}, ...}
+    requis     : liste des paramètres obligatoires (par défaut : tous)
+    """
+    return {
+        "type": "function",
+        "function": {
+            "name": nom,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": proprietes,
+                "required": list(proprietes) if requis is None else requis,
+            },
+        },
+    }
+
+
+def lire_arguments(appel):
+    """Transforme les arguments d'un appel d'outil (texte JSON) en dictionnaire."""
+    try:
+        arguments = json.loads(appel.function.arguments or "{}")
+        return arguments if isinstance(arguments, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def message_assistant(message):
+    """Convertit le message du modèle en dictionnaire à remettre dans l'historique."""
+    resultat = {"role": "assistant", "content": message.content or ""}
+    if message.tool_calls:
+        resultat["tool_calls"] = [
+            {"id": appel.id, "type": "function",
+             "function": {"name": appel.function.name, "arguments": appel.function.arguments}}
+            for appel in message.tool_calls
+        ]
+    return resultat
+
+
+def message_outil(appel, resultat):
+    """Message qui renvoie au modèle le résultat d'un outil (tool_call_id ET name : certains fournisseurs, dont Mistral, exigent les deux)."""
+    if not isinstance(resultat, str):
+        resultat = json.dumps(resultat, ensure_ascii=False)
+    return {"role": "tool", "tool_call_id": appel.id, "name": appel.function.name, "content": resultat}
+
+
+# --- Coûts ------------------------------------------------------------------
+
+def resume_couts(prix_input_par_million=0.80, prix_output_par_million=4.00):
+    """
+    Affiche les tokens consommés depuis le lancement du script, agent par agent,
+    et le coût estimé. Prix en dollars par million de tokens (par défaut : prix de
+    qwen3.8-27b chez Groq, à vérifier sur le site du fournisseur).
+    Renvoie le coût total estimé.
+    """
+    par_agent = {}
+    for entree in JOURNAL:
+        stats = par_agent.setdefault(entree["agent"], {"appels": 0, "in": 0, "out": 0})
+        stats["appels"] += 1
+        stats["in"] += entree["prompt_tokens"]
+        stats["out"] += entree["completion_tokens"]
+
+    tableau = Table(title=f"Consommation (modèle : {MODELE})")
+    for colonne in ["Agent", "Appels", "Tokens entrée", "Tokens sortie", "Coût estimé ($)"]:
+        tableau.add_column(colonne, justify="left" if colonne == "Agent" else "right")
+
+    total = {"appels": 0, "in": 0, "out": 0, "cout": 0.0}
+    for agent, stats in par_agent.items():
+        cout = (stats["in"] * prix_input_par_million + stats["out"] * prix_output_par_million) / 1_000_000
+        tableau.add_row(agent, str(stats["appels"]), str(stats["in"]), str(stats["out"]), f"{cout:.6f}")
+        total["appels"] += stats["appels"]
+        total["in"] += stats["in"]
+        total["out"] += stats["out"]
+        total["cout"] += cout
+    tableau.add_row("TOTAL", str(total["appels"]), str(total["in"]), str(total["out"]),
+                    f"{total['cout']:.6f}", style="bold")
+    traces.console.print(tableau)
+    return total["cout"]
+
+
+# --- Messages d'erreur lisibles ----------------------------------------------
+
+def _afficher_erreur(type_erreur, erreur, pile):
+    """Remplace la longue pile d'erreur Python par un message clair pour nos erreurs."""
+    if isinstance(erreur, ErreurLLM):
+        traces.console.print(f"\n[bold red]Problème avec le LLM :[/] {escape(str(erreur))}")
+    elif isinstance(erreur, NotImplementedError):
+        traces.console.print(f"\n[bold yellow]À compléter :[/] {escape(str(erreur))}")
+    elif isinstance(erreur, KeyboardInterrupt):
+        traces.console.print("\n[dim]Interrompu.[/]")
+    else:
+        sys.__excepthook__(type_erreur, erreur, pile)
+
+
+sys.excepthook = _afficher_erreur
