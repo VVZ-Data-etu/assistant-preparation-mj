@@ -1,0 +1,15 @@
+"""
+Réglages du LLM propres au projet, appliqués sans modifier le kit (common/).
+
+Erreur 429 : l'offre gratuite de Groq plafonne les tokens PAR MINUTE. Une analyse complète
+envoie 7 000 à 15 000 tokens en moins d'une minute ; les attentes du kit (2+5+10+20 = 37 s)
+ne suffisent pas à vider la fenêtre d'une minute. On attend donc plus longtemps (2 min au total).
+"""
+
+from common import llm
+
+ATTENTES_429_PROJET = [10, 20, 30, 60]
+
+
+def appliquer():
+    llm.ATTENTES_429[:] = ATTENTES_429_PROJET

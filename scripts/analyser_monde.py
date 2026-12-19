@@ -20,6 +20,7 @@ sys.path.insert(0, str(RACINE))  # pour importer common/, agents/, outils/
 
 from agents.analyste_monde import NOM, analyser
 from common import traces
+from outils import reglages_llm
 from common.llm import consommation, nouvelle_demande, resume_couts
 
 ICONES = {"haute": "!!!", "moyenne": "!! ", "basse": "!  "}
@@ -54,6 +55,7 @@ def main():
     parser.add_argument("campagne", help="nom du dossier dans donnees/campagnes, ex. brumeval")
     parser.add_argument("--demande", help="demande libre du MJ (facultatif)")
     args = parser.parse_args()
+    reglages_llm.appliquer()  # attentes plus longues après une erreur 429 (limite par minute de Groq)
 
     nouvelle_demande()
     traces.titre(f"{NOM} : campagne {args.campagne}")
