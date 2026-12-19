@@ -12,7 +12,7 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Décision** : un assistant multi-agent qui repère les « zones d'ombre » de la campagne (ce que les joueurs risquent d'explorer et que le MJ n'a pas préparé) et propose du contenu cohérent, que le MJ valide.
 - **Écarté** : un MJ IA qui joue à la place de l'humain (trop proche de l'exemple 4 du cours, peu de décisions), avis Steam vers tickets, modération Discord.
 - **Pourquoi** : vrai besoin d'un MJ novice, plusieurs expertises distinctes (monde, joueurs, création, règles), l'humain garde la décision.
-- **Question gênante** : « Un seul bon prompt ne suffirait-il pas ? » → À compléter avec la grille de pertinence (phase 1).
+- **Question gênante** : « Un seul bon prompt ne suffirait-il pas ? » → Non : un agent unique jugerait sa propre création et mélangerait dans un seul contexte le monde du MJ, la tête des joueurs et les règles. Voir docs/fiche_projet_et_grille.md (Q3, Q4, Q8).
 
 ## D2 · Orchestrateur : un LLM superviseur (17/12/2026)
 
@@ -38,3 +38,9 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 
 - **Décision** : le gardien du canon et des règles est décrit comme « Model-Based avec mémoire des préférences du MJ », pas « Learning ».
 - **Pourquoi** : il ne modifie pas son modèle, il retient les refus du MJ et les relit ; parler de Learning serait exagéré et attaquable en défense.
+
+## D6 · Grille de pertinence : réponses nuancées à Q5, Q6 et Q7 (19/12/2026)
+
+- **Décision** : Q5 « En partie », Q6 « Oui, moyen », Q7 « En partie », plutôt que des « Oui » partout.
+- **Pourquoi** : le volume est faible (une préparation par séance), aucune somme d'argent n'est en jeu, et il n'y a pas d'audit. Des « Oui » faciles seraient attaquables.
+- **Question gênante** : « Une erreur ne coûte rien, c'est un jeu ? » → Une erreur écrite dans les notes casse la cohérence devant les joueurs et coûte des heures de préparation ; c'est pourquoi rien n'est écrit sans validation du MJ.
