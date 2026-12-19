@@ -10,8 +10,9 @@ Règle de correspondance (automatique, donc à relire à la main dans le rapport
   ou ses extraits ;
 - si plusieurs zones attendues correspondent, on préfère celle du même type, puis celle qui a
   le plus de groupes trouvés ; chaque zone trouvée compte pour une seule zone attendue ;
-- sinon, si elle correspond à une fausse piste : faux positif certain ; à une zone mineure :
-  neutre ; à rien : « non reconnue », comptée comme faux positif probable, à vérifier.
+- sinon, on regarde seulement son titre et son résumé (un extrait cite souvent un autre élément
+  de la même ligne) : zone mineure = neutre ; fausse piste = faux positif certain ; rien :
+  « non reconnue », comptée comme faux positif probable, à vérifier.
 """
 
 import json
@@ -24,9 +25,10 @@ def charger_attendu(campagne):
     return json.loads((dossier_campagne(campagne) / "_mesure.json").read_text(encoding="utf-8"))
 
 
-def _texte_zone(zone):
+def _texte_zone(zone, avec_extraits=True):
     morceaux = [zone.get("titre", ""), zone.get("resume", "")]
-    morceaux += [s.get("extrait", "") for s in zone.get("sources", []) if isinstance(s, dict)]
+    if avec_extraits:
+        morceaux += [s.get("extrait", "") for s in zone.get("sources", []) if isinstance(s, dict)]
     return normaliser(" ".join(str(m) for m in morceaux))
 
 
@@ -42,6 +44,7 @@ def mesurer(campagne, zones):
     detail = []            # une ligne par zone de l'agent
     for zone in zones:
         texte = _texte_zone(zone)
+        sujet = _texte_zone(zone, avec_extraits=False)  # fausses pistes et mineures : le sujet seulement
         candidates = []
         for att in attendu["zones"]:
             n = _groupes_trouves(texte, att["mots"])
@@ -57,11 +60,11 @@ def mesurer(campagne, zones):
         elif candidates:
             detail.append({"zone": zone.get("titre"), "verdict": "doublon",
                            "attendue": f"#{candidates[0][1]['id']} {candidates[0][1]['titre']}"})
-        elif any(_groupes_trouves(texte, fp["mots"]) for fp in attendu["fausses_pistes"]):
-            fp = next(fp for fp in attendu["fausses_pistes"] if _groupes_trouves(texte, fp["mots"]))
-            detail.append({"zone": zone.get("titre"), "verdict": "fausse piste", "attendue": fp["titre"]})
-        elif any(_groupes_trouves(texte, m["mots"]) for m in attendu["mineures"]):
+        elif any(_groupes_trouves(sujet, m["mots"]) for m in attendu["mineures"]):
             detail.append({"zone": zone.get("titre"), "verdict": "mineure", "attendue": ""})
+        elif any(_groupes_trouves(sujet, fp["mots"]) for fp in attendu["fausses_pistes"]):
+            fp = next(fp for fp in attendu["fausses_pistes"] if _groupes_trouves(sujet, fp["mots"]))
+            detail.append({"zone": zone.get("titre"), "verdict": "fausse piste", "attendue": fp["titre"]})
         else:
             detail.append({"zone": zone.get("titre"), "verdict": "non reconnue", "attendue": ""})
 
