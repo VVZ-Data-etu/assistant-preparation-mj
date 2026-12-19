@@ -1,0 +1,60 @@
+"""
+AgentEconome : la classe Agent du kit, avec un plafond de taille de contexte (garde-fou en code).
+
+Pourquoi : dans la boucle ReAct, tout l'historique (prompt, résultats des outils déjà lus) est
+renvoyé au modèle à chaque appel. L'offre gratuite de Groq refuse une requête trop grosse
+(erreur 413, ex. « Limit 7000 » tokens par minute pour qwen3.8-27b). Avant chaque appel, on
+estime la taille de ce qui part ; si elle dépasse le plafond, ou au dernier tour, l'appel part
+SANS outils avec la consigne de rendre la réponse finale : l'agent conclut au lieu de planter.
+
+La boucle est celle de common/agent.py (Agent.run), seule la condition « dernier appel » est ajoutée.
+"""
+
+import json
+
+from common import traces
+from common.agent import Agent
+from common.llm import chat, message_assistant, message_outil
+
+CONSIGNE_FIN = ("Tu as assez lu : n'appelle plus d'outil. Rends maintenant ta réponse finale, "
+                "exactement au format demandé.")
+
+
+def estimer_tokens(messages):
+    """Estimation prudente : environ 3 caractères par token en français (JSON compris)."""
+    return len(json.dumps(messages, ensure_ascii=False)) // 3
+
+
+class AgentEconome(Agent):
+    def __init__(self, *args, max_tokens_contexte=5000, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.max_tokens_contexte = max_tokens_contexte
+
+    def run(self, demande):
+        messages = [
+            {"role": "system", "content": self.instructions},
+            {"role": "user", "content": demande},
+        ]
+        traces.tracer(self.nom, "DEMANDE", demande)
+
+        for tour in range(self.max_iterations):
+            taille = estimer_tokens(messages) + estimer_tokens(self.schemas)
+            dernier = tour == self.max_iterations - 1 or taille > self.max_tokens_contexte
+            if dernier:
+                traces.tracer(self.nom, "INFO", f"Contexte d'environ {taille} tokens ou dernier tour : "
+                                                "réponse finale demandée, sans outils.")
+                messages.append({"role": "user", "content": CONSIGNE_FIN})
+            message = chat(messages, tools=None if dernier else (self.schemas or None), agent=self.nom)
+
+            if dernier or not message.tool_calls:
+                texte = message.content or ""
+                traces.reponse(self.nom, texte)
+                return texte
+
+            if message.content:
+                traces.pensee(self.nom, message.content)
+            messages.append(message_assistant(message))
+            for appel in message.tool_calls:
+                messages.append(message_outil(appel, self.executer_outil(appel)))
+
+        return ""  # jamais atteint : le dernier tour rend toujours la main

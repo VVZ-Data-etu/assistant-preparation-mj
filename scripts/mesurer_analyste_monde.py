@@ -22,6 +22,7 @@ sys.path.insert(0, str(RACINE))
 from rich.table import Table
 
 from common import traces
+from outils import reglages_llm
 from common.llm import consommation, nouvelle_demande, resume_couts
 from evaluation.mesure_zones import mesurer
 
@@ -58,6 +59,7 @@ def main():
     parser.add_argument("--relancer", action="store_true", help="lancer une nouvelle analyse avant de mesurer")
     parser.add_argument("--fois", type=int, default=1, help="nombre d'analyses (avec --relancer)")
     args = parser.parse_args()
+    reglages_llm.appliquer()  # attentes plus longues après une erreur 429 (limite par minute de Groq)
 
     if args.campagne == "hautecrete":
         traces.encadre("Hautecrête = mesure finale. Ne modifiez pas le prompt d'après ce résultat.",

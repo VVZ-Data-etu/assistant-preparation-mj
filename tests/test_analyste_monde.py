@@ -59,6 +59,11 @@ class FauxModele:
         return SimpleNamespace(content="```json\n" + json.dumps(REPONSE_FINALE, ensure_ascii=False) + "\n```", tool_calls=None)
 
 
+def analyste_monde_consigne():
+    from agents.agent_econome import CONSIGNE_FIN
+    return CONSIGNE_FIN
+
+
 class TestOutils(unittest.TestCase):
     def test_acces_refuse(self):
         self.assertFalse(autorise("_solution.md"))
@@ -70,10 +75,17 @@ class TestOutils(unittest.TestCase):
         self.assertIn("erreur", lire("_solution.md"))
         self.assertIn("erreur", lire("joueurs/liss_notes.md"))
 
+    def test_argument_oublie(self):
+        outils = dict((s["function"]["name"], (f, s)) for f, s in outils_analyste_monde("brumeval"))
+        for nom in ["chercher", "lire_fichier", "lire_dossier"]:
+            fonction, schema = outils[nom]
+            self.assertEqual(schema["function"]["parameters"]["required"], [])  # Groq ne refuse pas l'appel
+            self.assertIn("erreur", fonction())                                  # le modèle reçoit l'erreur
+
     def test_noms_sans_fiche(self):
-        noms = [c["nom"] for c in detecter_noms_sans_fiche("brumeval")["candidats"]]
+        noms = detecter_noms_sans_fiche("brumeval")["candidats"]
         for attendu in ["Maëlle", "Tomas", "Garet", "Brunesève"]:
-            self.assertIn(attendu, noms)
+            self.assertTrue(any(n.startswith(attendu + " ") for n in noms), attendu)
         self.assertNotIn("Isolde", " ".join(noms))  # elle a une fiche
 
     def test_citation(self):
@@ -86,7 +98,7 @@ class TestOutils(unittest.TestCase):
 class TestAnalyste(unittest.TestCase):
     def test_scenario_complet(self):
         faux = FauxModele()
-        with mock.patch("common.agent.chat", faux):
+        with mock.patch("agents.agent_econome.chat", faux):
             resultat = analyste_monde.analyser("brumeval")
         titres = [z["titre"] for z in resultat["zones"]]
         self.assertEqual(titres, ["La vieille Maëlle", "Le baron : vivant ou mort ?", "Hugues"])
@@ -100,8 +112,32 @@ class TestAnalyste(unittest.TestCase):
         self.assertEqual(mesure["fausses_pistes_signalees"], 1)
         self.assertIn("#5 La forêt de Brunesève", mesure["manquees"])
 
+    def test_contexte_trop_gros_force_la_fin(self):
+        """Si le contexte dépasse le plafond, l'appel part sans outils et l'agent conclut."""
+        faux = FauxModele()
+        outils_recus = []
+        def espion(messages, tools=None, **kw):
+            outils_recus.append(tools)
+            return faux(messages, tools, **kw)
+        agent = analyste_monde.creer_agent("brumeval")
+        agent.max_tokens_contexte = 10      # plafond minuscule : dès le 1er appel
+        with mock.patch("agents.agent_econome.chat", espion):
+            reponse = agent.run("test")
+        self.assertEqual(outils_recus, [None])
+        self.assertEqual(faux.vus[-1]["content"], analyste_monde_consigne())
+
+    def test_reponse_coupee(self):
+        """Réponse coupée en plein milieu : les zones complètes sont gardées, sans nouvel appel."""
+        texte = json.dumps(REPONSE_FINALE, ensure_ascii=False)
+        coupe = texte[:texte.index('"Le dragon"') + 5]
+        with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content=coupe, tool_calls=None)), \
+             mock.patch("agents.analyste_monde.chat", side_effect=AssertionError("pas d'appel de réparation")):
+            resultat = analyste_monde.analyser("brumeval")
+        self.assertTrue(resultat["reponse_coupee"])
+        self.assertEqual([z["titre"] for z in resultat["zones"]], ["La vieille Maëlle", "Le baron : vivant ou mort ?"])
+
     def test_json_illisible_repare(self):
-        with mock.patch("common.agent.chat", lambda *a, **k: SimpleNamespace(content="pas du json", tool_calls=None)), \
+        with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content="pas du json", tool_calls=None)), \
              mock.patch("agents.analyste_monde.chat", lambda *a, **k: SimpleNamespace(content='{"zones": []}', tool_calls=None)):
             self.assertEqual(analyste_monde.analyser("les_saules")["zones"], [])
 

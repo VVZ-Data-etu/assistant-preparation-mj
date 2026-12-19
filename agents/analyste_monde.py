@@ -22,7 +22,7 @@ import json
 import re
 
 from common import traces
-from common.agent import Agent
+from agents.agent_econome import AgentEconome
 from common.llm import chat
 from outils.campagne import citation_trouvee, outils_analyste_monde
 
@@ -51,9 +51,18 @@ Tu ne crées rien et tu ne modifies rien : tu repères ce qui n'est pas prépar�
 
 ## Méthode
 1. Lis tout : lire_dossier("mj"), lire_dossier("journal"), lire_dossier("fiches_joueurs").
-2. Appelle noms_sans_fiche : c'est une liste de candidats calculée par du code. Juge chacun.
-3. Si un doute demande de vérifier un nom ou un fait, utilise chercher.
-4. Compare ce que disent les notes et ce qui s'est passé en séance, puis réponds.
+2. Appelle noms_sans_fiche : c'est une liste de candidats calculée par du code. Juge chacun :
+   un candidat cité dans le journal, que les joueurs ont rencontré ou dont ils parlent, est
+   probablement un PNJ fantôme ; ne l'écarte que si tu as une raison écrite.
+3. Pour chaque PNJ qui a une fiche, compare ce que dit sa fiche (état vivant ou mort, lieu,
+   traits physiques ou handicaps, rôle) à ce qu'il fait ou ce qu'on dit de lui dans le journal.
+4. Si un doute demande de vérifier un nom ou un fait, utilise chercher en donnant toujours
+   le mot cherché, ex. chercher(texte="Tomas").
+   Tu n'as que 4 tours en tout : fais toutes tes lectures au 1er tour et toutes tes
+   recherches (5 au maximum) au 2e tour.
+N'utilise que ces 5 outils, avec ces noms exacts : lister_fichiers, lire_dossier, lire_fichier,
+chercher, noms_sans_fiche.
+5. Compare ce que disent les notes et ce qui s'est passé en séance, puis réponds.
 
 ## Ce qui N'EST PAS une zone d'ombre (ne le signale pas)
 - Un personnage cité sous un surnom, un titre ou une partie de son nom alors qu'il a une fiche.
@@ -79,7 +88,11 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, de cette forme
     "contraintes": ["fait déjà établi qu'une création devra respecter, tiré des notes ou du journal"],
     "question_mj": "question à poser au MJ, ou null"}}
 ]}}
-Règles de la réponse :
+Règles de la réponse (ta réponse est coupée au-delà d'environ 2 000 tokens : sois bref) :
+- JSON compact : une zone par ligne, sans indentation ni retour à la ligne dans une zone.
+- titre : 6 mots au plus. resume : 1 phrase de 25 mots au plus. enjeu : 15 mots au plus.
+- extrait : 15 mots au plus. contraintes : 3 au plus, 10 mots chacune. question_mj : 1 phrase.
+- Trie les zones de la plus importante à la moins importante.
 - Chaque zone cite au moins une source. Un extrait est une copie exacte du texte lu (pas une
   reformulation) : il sera vérifié automatiquement et la zone sera rejetée s'il est introuvable.
 - Pour une contradiction : au moins deux sources (une par version) et une question_mj qui
@@ -91,7 +104,41 @@ Règles de la réponse :
 
 
 def creer_agent(campagne):
-    return Agent(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne), max_iterations=10)
+    # 5 000 tokens de contexte au plus : sous la limite de 7 000 par requête de l'offre gratuite de Groq
+    return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne),
+                        max_iterations=4, max_tokens_contexte=5000)
+
+
+def _zones_completes(texte):
+    """Réponse coupée en plein JSON : récupère les zones déjà écrites en entier.
+    Parcourt le texte après « "zones" » et garde chaque objet { ... } dont les accolades se ferment."""
+    debut = texte.find("[", texte.find('"zones"'))
+    if debut == -1:
+        return []
+    zones, profondeur, ouverture, dans_chaine, echappe = [], 0, None, False, False
+    for i in range(debut + 1, len(texte)):
+        c = texte[i]
+        if dans_chaine:
+            echappe = c == "\\" and not echappe
+            if c == '"' and not echappe:
+                dans_chaine = False
+            continue
+        if c == '"':
+            dans_chaine, echappe = True, False
+        elif c == "{":
+            if profondeur == 0:
+                ouverture = i
+            profondeur += 1
+        elif c == "}":
+            profondeur -= 1
+            if profondeur == 0:
+                try:
+                    zones.append(json.loads(texte[ouverture:i + 1]))
+                except ValueError:
+                    pass
+        elif c == "]" and profondeur == 0:
+            break
+    return zones
 
 
 def _extraire_json(texte):
@@ -156,10 +203,17 @@ def analyser(campagne, demande=None):
         texte += f"\nDemande du MJ (mets en priorité haute ce qui la concerne) : {demande}"
     reponse = creer_agent(campagne).run(texte)
 
+    coupee = False
     try:
         donnees = _extraire_json(reponse)
     except ValueError as erreur:  # json.JSONDecodeError est une ValueError
-        donnees = _reparer_json(reponse, erreur)
+        zones = _zones_completes(reponse or "")
+        if zones:  # réponse coupée (limite de sortie) : on garde les zones complètes, sans nouvel appel
+            coupee = True
+            traces.tracer(NOM, "INFO", f"Réponse coupée ({erreur}) : {len(zones)} zones complètes récupérées.")
+            donnees = {"zones": zones}
+        else:
+            donnees = _reparer_json(reponse, erreur)
 
     acceptees, rejetees = [], []
     for zone in donnees["zones"]:
@@ -169,4 +223,5 @@ def analyser(campagne, demande=None):
             traces.tracer(NOM, "INFO", f"Zone rejetée par le contrôle en code : {problemes[0]}")
         else:
             acceptees.append(zone)
-    return {"campagne": campagne, "demande": demande, "zones": acceptees, "rejetees": rejetees}
+    return {"campagne": campagne, "demande": demande, "zones": acceptees, "rejetees": rejetees,
+            "reponse_coupee": coupee}
