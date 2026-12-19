@@ -26,9 +26,12 @@ def estimer_tokens(messages):
 
 
 class AgentEconome(Agent):
-    def __init__(self, *args, max_tokens_contexte=5000, **kwargs):
+    def __init__(self, *args, max_tokens_contexte=5000, fin_valide=None, **kwargs):
+        """fin_valide : (facultatif) fonction(texte) -> bool qui dit si une réponse finale a la
+        bonne forme. Si elle répond False, on redemande UNE fois la réponse finale."""
         super().__init__(*args, **kwargs)
         self.max_tokens_contexte = max_tokens_contexte
+        self.fin_valide = fin_valide
 
     def run(self, demande):
         messages = [
@@ -48,6 +51,12 @@ class AgentEconome(Agent):
 
             if dernier or not message.tool_calls:
                 texte = message.content or ""
+                if self.fin_valide and not self.fin_valide(texte):
+                    # ex. le modèle écrit un appel d'outil en texte au lieu de conclure
+                    traces.tracer(self.nom, "INFO", "Réponse finale mal formée : une seule nouvelle demande.")
+                    messages += [{"role": "assistant", "content": texte},
+                                 {"role": "user", "content": "Les outils ne sont plus disponibles. " + CONSIGNE_FIN}]
+                    texte = chat(messages, tools=None, agent=self.nom).content or ""
                 traces.reponse(self.nom, texte)
                 return texte
 

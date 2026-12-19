@@ -69,7 +69,7 @@ e. Chaque objet, document ou indice que les joueurs ont trouvé ou reçu (arme, 
 f. Chaque personnage qui s'est enfui, a disparu ou reste inconnu : son identité est-elle décidée ?
 g. Chaque objectif écrit dans une fiche de personnage joueur : le MJ a-t-il prévu quelque chose ?
 h. Chaque fait raconté deux fois (lieu, date, direction, nom) : les deux versions sont-elles les mêmes ?
-Il n'y a pas de nombre maximum de zones : signale tout ce qui passe ce contrôle.
+Une même question ne fait qu'une zone (ex. un objet et son destinataire inconnu = 1 zone).
 
 ## Ce qui N'EST PAS une zone d'ombre (ne le signale pas)
 - Un personnage cité sous un surnom, un titre ou une partie de son nom alors qu'il a une fiche.
@@ -109,10 +109,16 @@ Règles de la réponse (ta réponse est coupée au-delà d'environ 2 000 tokens 
 """
 
 
+class ErreurAnalyse(Exception):
+    """L'analyse a échoué : rien n'est enregistré comme résultat valable."""
+
+
 def creer_agent(campagne):
-    # 5 000 tokens de contexte au plus : sous la limite de 7 000 par requête de l'offre gratuite de Groq
+    # Estimation prudente (3 caractères par token) : 6 000 estimés ≈ 5 000 réels, sous la limite
+    # de 7 000 tokens par requête de l'offre gratuite de Groq (mesuré le 19/12/2026).
     return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne),
-                        max_iterations=4, max_tokens_contexte=5000)
+                        max_iterations=4, max_tokens_contexte=6000,
+                        fin_valide=lambda texte: '"zones"' in (texte or ""))
 
 
 def _zones_completes(texte):
@@ -218,8 +224,10 @@ def analyser(campagne, demande=None):
             coupee = True
             traces.tracer(NOM, "INFO", f"Réponse coupée ({erreur}) : {len(zones)} zones complètes récupérées.")
             donnees = {"zones": zones}
-        else:
+        elif '"zones"' in (reponse or ""):
             donnees = _reparer_json(reponse, erreur)
+        else:  # pas de JSON du tout : une analyse vide ne doit pas passer pour « aucune zone »
+            raise ErreurAnalyse(f"L'analyste n'a pas rendu de JSON. Début de sa réponse : {(reponse or '')[:200]!r}")
 
     acceptees, rejetees = [], []
     for zone in donnees["zones"]:
