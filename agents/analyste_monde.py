@@ -88,7 +88,11 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, de cette forme
     "contraintes": ["fait déjà établi qu'une création devra respecter, tiré des notes ou du journal"],
     "question_mj": "question à poser au MJ, ou null"}}
 ]}}
-Règles de la réponse :
+Règles de la réponse (ta réponse est coupée au-delà d'environ 2 000 tokens : sois bref) :
+- JSON compact : une zone par ligne, sans indentation ni retour à la ligne dans une zone.
+- titre : 6 mots au plus. resume : 1 phrase de 25 mots au plus. enjeu : 15 mots au plus.
+- extrait : 15 mots au plus. contraintes : 3 au plus, 10 mots chacune. question_mj : 1 phrase.
+- Trie les zones de la plus importante à la moins importante.
 - Chaque zone cite au moins une source. Un extrait est une copie exacte du texte lu (pas une
   reformulation) : il sera vérifié automatiquement et la zone sera rejetée s'il est introuvable.
 - Pour une contradiction : au moins deux sources (une par version) et une question_mj qui
@@ -103,6 +107,38 @@ def creer_agent(campagne):
     # 5 000 tokens de contexte au plus : sous la limite de 7 000 par requête de l'offre gratuite de Groq
     return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne),
                         max_iterations=4, max_tokens_contexte=5000)
+
+
+def _zones_completes(texte):
+    """Réponse coupée en plein JSON : récupère les zones déjà écrites en entier.
+    Parcourt le texte après « "zones" » et garde chaque objet { ... } dont les accolades se ferment."""
+    debut = texte.find("[", texte.find('"zones"'))
+    if debut == -1:
+        return []
+    zones, profondeur, ouverture, dans_chaine, echappe = [], 0, None, False, False
+    for i in range(debut + 1, len(texte)):
+        c = texte[i]
+        if dans_chaine:
+            echappe = c == "\\" and not echappe
+            if c == '"' and not echappe:
+                dans_chaine = False
+            continue
+        if c == '"':
+            dans_chaine, echappe = True, False
+        elif c == "{":
+            if profondeur == 0:
+                ouverture = i
+            profondeur += 1
+        elif c == "}":
+            profondeur -= 1
+            if profondeur == 0:
+                try:
+                    zones.append(json.loads(texte[ouverture:i + 1]))
+                except ValueError:
+                    pass
+        elif c == "]" and profondeur == 0:
+            break
+    return zones
 
 
 def _extraire_json(texte):
@@ -167,10 +203,17 @@ def analyser(campagne, demande=None):
         texte += f"\nDemande du MJ (mets en priorité haute ce qui la concerne) : {demande}"
     reponse = creer_agent(campagne).run(texte)
 
+    coupee = False
     try:
         donnees = _extraire_json(reponse)
     except ValueError as erreur:  # json.JSONDecodeError est une ValueError
-        donnees = _reparer_json(reponse, erreur)
+        zones = _zones_completes(reponse or "")
+        if zones:  # réponse coupée (limite de sortie) : on garde les zones complètes, sans nouvel appel
+            coupee = True
+            traces.tracer(NOM, "INFO", f"Réponse coupée ({erreur}) : {len(zones)} zones complètes récupérées.")
+            donnees = {"zones": zones}
+        else:
+            donnees = _reparer_json(reponse, erreur)
 
     acceptees, rejetees = [], []
     for zone in donnees["zones"]:
@@ -180,4 +223,5 @@ def analyser(campagne, demande=None):
             traces.tracer(NOM, "INFO", f"Zone rejetée par le contrôle en code : {problemes[0]}")
         else:
             acceptees.append(zone)
-    return {"campagne": campagne, "demande": demande, "zones": acceptees, "rejetees": rejetees}
+    return {"campagne": campagne, "demande": demande, "zones": acceptees, "rejetees": rejetees,
+            "reponse_coupee": coupee}

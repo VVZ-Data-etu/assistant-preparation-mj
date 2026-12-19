@@ -126,6 +126,16 @@ class TestAnalyste(unittest.TestCase):
         self.assertEqual(outils_recus, [None])
         self.assertEqual(faux.vus[-1]["content"], analyste_monde_consigne())
 
+    def test_reponse_coupee(self):
+        """Réponse coupée en plein milieu : les zones complètes sont gardées, sans nouvel appel."""
+        texte = json.dumps(REPONSE_FINALE, ensure_ascii=False)
+        coupe = texte[:texte.index('"Le dragon"') + 5]
+        with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content=coupe, tool_calls=None)), \
+             mock.patch("agents.analyste_monde.chat", side_effect=AssertionError("pas d'appel de réparation")):
+            resultat = analyste_monde.analyser("brumeval")
+        self.assertTrue(resultat["reponse_coupee"])
+        self.assertEqual([z["titre"] for z in resultat["zones"]], ["La vieille Maëlle", "Le baron : vivant ou mort ?"])
+
     def test_json_illisible_repare(self):
         with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content="pas du json", tool_calls=None)), \
              mock.patch("agents.analyste_monde.chat", lambda *a, **k: SimpleNamespace(content='{"zones": []}', tool_calls=None)):
