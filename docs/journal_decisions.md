@@ -44,3 +44,13 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Décision** : Q5 « En partie », Q6 « Oui, moyen », Q7 « En partie », plutôt que des « Oui » partout.
 - **Pourquoi** : le volume est faible (une préparation par séance), aucune somme d'argent n'est en jeu, et il n'y a pas d'audit. Des « Oui » faciles seraient attaquables.
 - **Question gênante** : « Une erreur ne coûte rien, c'est un jeu ? » → Une erreur écrite dans les notes casse la cohérence devant les joueurs et coûte des heures de préparation ; c'est pourquoi rien n'est écrit sans validation du MJ.
+
+## D7 · Analyste du monde : liste fermée, preuves vérifiées en code (19/12/2026)
+
+- **Décision** : l'analyste du monde est un agent Model-Based en boucle ReAct (classe `Agent` du kit). Il lit les notes du MJ, le journal et les fiches des personnages, et rend des fiches de zone en JSON : type (liste fermée de 5), résumé, extraits sources, enjeu, priorité, contraintes « à respecter », question au MJ.
+- **En code, pas dans le prompt** : (1) un outil `noms_sans_fiche` repère sans IA les noms propres qui n'ont pas de fiche, le LLM ne fait que juger ; (2) chaque extrait cité est recherché mot pour mot dans le fichier : une source inventée est retirée, une zone sans preuve est rejetée (une contradiction en demande deux) ; (3) un type hors liste est rejeté ; (4) les outils ne peuvent lire ni les fichiers « _ » (solution, mesure), ni les notes des joueurs.
+- **Écarté** : donner tous les fichiers dans le prompt sans outils (ne passe pas à l'échelle d'une vraie campagne, aucun contrôle de ce qui est lu) ; laisser le LLM trouver seul les noms sans fiche (travail de comparaison, pas de jugement).
+- **Fiches des personnages lues, notes des joueurs non** : la fiche (objectif, passé) est connue du MJ et fait partie du monde ; les notes personnelles des joueurs sont le domaine de l'analyste des joueurs.
+- **Mesure** : `scripts/mesurer_analyste_monde.py` compare la sortie aux zones cachées (`_mesure.json`, mots-clés tirés de `_solution.md`) : zones trouvées, fausses pistes signalées, zones non reconnues.
+- **Question gênante** : « Et si le LLM invente une zone d'ombre ? » → Il doit citer un extrait exact, vérifié en code ; sans preuve, la zone n'arrive jamais au MJ. On mesure aussi les faux positifs sur Les Saules, une campagne presque sans trous.
+- **Question gênante** : « Ce n'est pas du sur-mesure pour Brumeval ? » → Le prompt ne cite aucun élément d'une campagne ; Hautecrête n'est jamais utilisée pour le régler et sert à la mesure finale.
