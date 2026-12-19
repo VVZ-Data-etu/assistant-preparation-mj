@@ -1,0 +1,4 @@
+{"nom": "Liss", "espece": "elfe des bois", "classe": "roublard", "niveau": 3,
+ "caracteristiques": {"FOR": 8, "DEX": 17, "CON": 12, "INT": 14, "SAG": 13, "CHA": 10},
+ "points_de_vie": 21, "classe_armure": 15, "equipement": ["2 épées courtes", "arc court", "armure de cuir clouté", "outils de voleur"],
+ "objectif": "se faire une fortune ; méfiante envers toute autorité"}

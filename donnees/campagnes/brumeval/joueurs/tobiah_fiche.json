@@ -1,0 +1,4 @@
+{"nom": "Tobiah", "espece": "humain", "classe": "clerc (domaine de la Vie)", "niveau": 3,
+ "caracteristiques": {"FOR": 13, "DEX": 10, "CON": 14, "INT": 10, "SAG": 16, "CHA": 12},
+ "points_de_vie": 24, "classe_armure": 18, "equipement": ["masse d'armes", "cotte de mailles", "bouclier", "symbole sacré de l'Aube"],
+ "objectif": "purifier les lieux maudits ; fidèle au culte de l'Aube"}

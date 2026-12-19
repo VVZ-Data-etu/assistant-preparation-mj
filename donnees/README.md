@@ -1,0 +1,22 @@
+# Données de test
+
+Toutes les campagnes sont **fictives et générées par IA** (Claude, décembre 2026). Aucune donnée
+personnelle réelle. Seules les règles officielles viennent d'une source publique (API dnd5eapi.co, SRD 5.1).
+
+## Format d'une campagne (`campagnes/<nom>/`)
+
+```
+<nom>/
+├── mj/                 notes du MJ (lues par l'analyste du monde, le créateur, le gardien)
+│   ├── monde.md        vue d'ensemble, règles maison
+│   ├── pnj/            une note par PNJ
+│   ├── lieux/          une note par lieu
+│   └── intrigues/      une note par intrigue
+├── journal/            ce qui s'est passé à chaque séance jouée (seance_01.md, ...)
+├── joueurs/            notes de chaque joueur (voix du personnage) + fiche du personnage (.json)
+└── _solution.md        zones d'ombre cachées volontairement : JAMAIS lu par les agents,
+                        sert seulement à mesurer combien l'analyste en trouve
+```
+
+Les notes imitent un vrai MJ : abréviations, idées en vrac, notes inégales.
+Les fichiers qui commencent par `_` sont exclus des outils des agents.

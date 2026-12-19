@@ -1,0 +1,4 @@
+{"nom": "Brannoc", "espece": "nain des collines", "classe": "guerrier", "niveau": 3,
+ "caracteristiques": {"FOR": 16, "DEX": 10, "CON": 16, "INT": 8, "SAG": 13, "CHA": 10},
+ "points_de_vie": 34, "classe_armure": 18, "equipement": ["hache d'armes", "cotte de mailles", "bouclier", "2 potions de soin"],
+ "objectif": "retrouver la trace de son frère disparu sur la route du nord il y a 2 ans"}
