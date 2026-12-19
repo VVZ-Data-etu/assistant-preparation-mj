@@ -14,10 +14,27 @@ import json
 
 from common import traces
 from common.agent import Agent
-from common.llm import chat, message_assistant, message_outil
+from common.llm import ErreurLLM, chat, message_assistant, message_outil
 
 CONSIGNE_FIN = ("Tu as assez lu : n'appelle plus d'outil. Rends maintenant ta réponse finale, "
                 "exactement au format demandé.")
+
+
+ESSAIS_APPEL_OUTIL_REFUSE = 3
+
+
+def chat_avec_reessai(messages, tools, agent):
+    """Groq refuse parfois lui-même un appel d'outil mal formé (erreur 400 « tool call validation
+    failed », ex. un nom d'outil inventé comme « lire_docker »). Le modèle n'a rien vu : on refait
+    simplement l'appel, jusqu'à 3 fois, au lieu d'arrêter toute l'analyse."""
+    for essai in range(ESSAIS_APPEL_OUTIL_REFUSE):
+        try:
+            return chat(messages, tools=tools, agent=agent)
+        except ErreurLLM as erreur:
+            refus_outil = erreur.code == "400" and "tool call validation failed" in str(erreur)
+            if not refus_outil or essai == ESSAIS_APPEL_OUTIL_REFUSE - 1:
+                raise
+            traces.tracer(agent, "INFO", "Appel d'outil invalide refusé par Groq (erreur 400) : nouvel essai.")
 
 
 def estimer_tokens(messages):
@@ -47,7 +64,7 @@ class AgentEconome(Agent):
                 traces.tracer(self.nom, "INFO", f"Contexte d'environ {taille} tokens ou dernier tour : "
                                                 "réponse finale demandée, sans outils.")
                 messages.append({"role": "user", "content": CONSIGNE_FIN})
-            message = chat(messages, tools=None if dernier else (self.schemas or None), agent=self.nom)
+            message = chat_avec_reessai(messages, None if dernier else (self.schemas or None), self.nom)
 
             if dernier or not message.tool_calls:
                 texte = message.content or ""

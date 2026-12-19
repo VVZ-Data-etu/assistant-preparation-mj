@@ -170,7 +170,8 @@ def citation_trouvee(campagne, chemin, extrait):
     if not extrait or not autorise(chemin or ""):
         return False
     try:
-        contenu = normaliser(_lire(campagne, chemin))
+        # le texte tel que le modèle l'a vu (fiches JSON : « cle : valeur ») et le fichier brut
+        contenu = normaliser(texte_utile(campagne, chemin) + "\n" + _lire(campagne, chemin))
     except (PermissionError, FileNotFoundError):
         return False
     morceau = normaliser(extrait).strip(" .\"'…")

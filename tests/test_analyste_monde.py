@@ -82,6 +82,11 @@ class TestOutils(unittest.TestCase):
             self.assertEqual(schema["function"]["parameters"]["required"], [])  # Groq ne refuse pas l'appel
             self.assertIn("erreur", fonction())                                  # le modèle reçoit l'erreur
 
+    def test_citation_fiche_json(self):
+        """Le modèle voit une fiche sous la forme « cle : valeur » : un extrait copié ainsi est accepté."""
+        self.assertTrue(citation_trouvee("brumeval", "joueurs/brannoc_fiche.json",
+                                         "objectif : retrouver la trace de son frère disparu"))
+
     def test_noms_sans_fiche(self):
         noms = detecter_noms_sans_fiche("brumeval")["candidats"]
         for attendu in ["Maëlle", "Tomas", "Garet", "Brunesève"]:
@@ -138,6 +143,19 @@ class TestAnalyste(unittest.TestCase):
             resultat = analyste_monde.analyser("brumeval")
         self.assertTrue(resultat["reponse_coupee"])
         self.assertEqual([z["titre"] for z in resultat["zones"]], ["La vieille Maëlle", "Le baron : vivant ou mort ?"])
+
+    def test_outil_invente_reessaye(self):
+        """Erreur 400 de Groq pour un outil inventé : l'appel est refait au lieu d'arrêter l'analyse."""
+        from common.llm import ErreurLLM
+        reponses = [ErreurLLM("tool call validation failed: attempted to call tool 'lire_docker'", code="400"),
+                    SimpleNamespace(content=json.dumps(REPONSE_FINALE, ensure_ascii=False), tool_calls=None)]
+        def modele(*a, **k):
+            r = reponses.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            return r
+        with mock.patch("agents.agent_econome.chat", modele):
+            self.assertEqual(len(analyste_monde.analyser("brumeval")["zones"]), 3)
 
     def test_sans_json_echoue(self):
         """Pas de JSON (ex. appel d'outil écrit en texte) : une nouvelle demande, puis une erreur claire."""

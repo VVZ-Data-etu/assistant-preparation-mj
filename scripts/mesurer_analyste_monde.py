@@ -23,7 +23,7 @@ from rich.table import Table
 
 from common import traces
 from outils import reglages_llm
-from common.llm import consommation, nouvelle_demande, resume_couts
+from common.llm import ErreurLLM, consommation, nouvelle_demande, resume_couts
 from evaluation.mesure_zones import mesurer
 
 COULEURS = {"trouvée": "green", "doublon": "yellow", "mineure": "white", "fausse piste": "red", "non reconnue": "red"}
@@ -73,7 +73,7 @@ def main():
             nouvelle_demande()
             try:
                 analyse = analyser(args.campagne)
-            except ErreurAnalyse as erreur:
+            except (ErreurAnalyse, ErreurLLM) as erreur:
                 traces.encadre(str(erreur), "Analyse échouée (comptée à part, pas comme 0 zone)", "red")
                 mesures.append({"campagne": args.campagne, "echec": str(erreur), "conso": consommation()})
                 continue
