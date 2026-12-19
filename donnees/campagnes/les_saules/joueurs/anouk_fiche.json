@@ -1,0 +1,4 @@
+{"nom": "Anouk", "espece": "humaine", "classe": "guerrière", "niveau": 2,
+ "caracteristiques": {"FOR": 16, "DEX": 12, "CON": 14, "INT": 10, "SAG": 12, "CHA": 10},
+ "points_de_vie": 20, "classe_armure": 16, "equipement": ["épée longue", "bouclier", "chemise de mailles"],
+ "objectif": "devenir garde du village"}

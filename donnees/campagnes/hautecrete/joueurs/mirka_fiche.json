@@ -1,0 +1,4 @@
+{"nom": "Mirka", "espece": "gnome des roches", "classe": "magicienne (école de divination)", "niveau": 5,
+ "caracteristiques": {"FOR": 8, "DEX": 14, "CON": 14, "INT": 17, "SAG": 12, "CHA": 10},
+ "points_de_vie": 32, "classe_armure": 12, "equipement": ["bâton", "grimoire", "loupe", "matériel de copiste"],
+ "objectif": "étudier les pierres et minerais magiques"}

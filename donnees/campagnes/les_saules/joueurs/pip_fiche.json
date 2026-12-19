@@ -1,0 +1,4 @@
+{"nom": "Pip", "espece": "halfelin", "classe": "roublard", "niveau": 2,
+ "caracteristiques": {"FOR": 8, "DEX": 16, "CON": 12, "INT": 12, "SAG": 10, "CHA": 14},
+ "points_de_vie": 15, "classe_armure": 14, "equipement": ["dague", "fronde", "armure de cuir", "outils de voleur"],
+ "objectif": "voir du pays"}

@@ -1,0 +1,4 @@
+{"nom": "Sorrel", "espece": "halfelin pied-léger", "classe": "barde (collège du savoir)", "niveau": 5,
+ "caracteristiques": {"FOR": 8, "DEX": 16, "CON": 12, "INT": 12, "SAG": 10, "CHA": 17},
+ "points_de_vie": 33, "classe_armure": 15, "equipement": ["rapière", "luth", "armure de cuir clouté"],
+ "objectif": "écrire la grande chanson d'Hautecrête"}

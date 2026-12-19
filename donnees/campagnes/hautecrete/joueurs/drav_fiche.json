@@ -1,0 +1,4 @@
+{"nom": "Drav", "espece": "demi-orc", "classe": "rôdeur", "niveau": 5,
+ "caracteristiques": {"FOR": 14, "DEX": 16, "CON": 14, "INT": 8, "SAG": 14, "CHA": 8},
+ "points_de_vie": 44, "classe_armure": 15, "equipement": ["arc long", "2 hachettes", "chemise de mailles"],
+ "objectif": "protéger les plus faibles ; déteste les riches"}

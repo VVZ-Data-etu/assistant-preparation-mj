@@ -1,0 +1,4 @@
+{"nom": "Kaelen", "espece": "humain", "classe": "paladin (serment de dévotion)", "niveau": 5,
+ "caracteristiques": {"FOR": 16, "DEX": 10, "CON": 14, "INT": 10, "SAG": 12, "CHA": 16},
+ "points_de_vie": 44, "classe_armure": 18, "equipement": ["épée longue en argent", "cotte de mailles", "bouclier"],
+ "objectif": "retrouver l'assassin de son mentor, tué sur la route du col il y a 1 an"}

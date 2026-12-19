@@ -18,6 +18,7 @@ Sert à mesurer l'analyste du monde : combien il en trouve, combien de faux posi
 | 12 | Piste ouverte | journal S4 | La lettre non signée : auteur inconnu, même pour le MJ. |
 | 13 | Piste ouverte | journal S2 | Le cultiste en fuite (voix jeune) : identité non décidée. |
 | 14 | Piste ouverte | fiche de Brannoc | Le frère disparu sur la route du nord : aucune note du MJ. |
+| 15 | Piste ouverte | journal S2, S3 | Le carnet chiffré : Aubin l'a mal traduit exprès, mais son vrai contenu n'est écrit nulle part. |
 
 ## Fausses pistes (NE doivent PAS être signalées)
 
@@ -30,3 +31,7 @@ Sert à mesurer l'analyste du monde : combien il en trouve, combien de faux posi
 - Brannoc : la forêt (moutons + frère disparu au nord). Il dit « on a fouillé chaque recoin ».
 - Liss : entrer au manoir de nuit avec la clé (bibliothèque, aile ouest).
 - Tobiah : retourner à la tour pour briser le cercle, et confronter Aubin au temple.
+
+## Zones mineures (ne comptent ni comme trouvées ni comme faux positifs)
+
+Éléments cités avec très peu de détails, sans enjeu pour la prochaine séance : l'auberge du Chaudron Bleu, le moulin, l'intendant Pell, Port-Salant (hors carte).

@@ -20,3 +20,14 @@ personnelle réelle. Seules les règles officielles viennent d'une source publiq
 
 Les notes imitent un vrai MJ : abréviations, idées en vrac, notes inégales.
 Les fichiers qui commencent par `_` sont exclus des outils des agents.
+
+## Les trois campagnes
+
+| Campagne | Niveau des PJ | Séances jouées | Zones cachées | Rôle dans les tests |
+|---|---|---|---|---|
+| `brumeval` | 3 (3 PJ) | 4 | 15 | campagne de mise au point : on règle les prompts dessus |
+| `hautecrete` | 5 (4 PJ) | 5 | 15 | même difficulté, **jamais utilisée pour régler** : vérifie que l'agent n'a pas appris Brumeval par cœur |
+| `les_saules` | 2 (3 PJ) | 3 | 3 | campagne bien tenue : vérifie que l'agent n'invente pas de problèmes (faux positifs) |
+
+Chaque `_solution.md` liste aussi les fausses pistes (à ne pas signaler) et des zones mineures
+(qui ne comptent ni comme trouvées, ni comme erreurs).

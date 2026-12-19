@@ -1,0 +1,4 @@
+{"nom": "Elwen", "espece": "demi-elfe", "classe": "druide", "niveau": 2,
+ "caracteristiques": {"FOR": 10, "DEX": 12, "CON": 14, "INT": 12, "SAG": 16, "CHA": 10},
+ "points_de_vie": 17, "classe_armure": 14, "equipement": ["bâton", "bouclier en bois", "armure de cuir", "sacoche d'herbes"],
+ "objectif": "protéger les marais"}
