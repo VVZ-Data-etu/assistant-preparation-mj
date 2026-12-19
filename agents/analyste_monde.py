@@ -22,7 +22,7 @@ import json
 import re
 
 from common import traces
-from common.agent import Agent
+from agents.agent_econome import AgentEconome
 from common.llm import chat
 from outils.campagne import citation_trouvee, outils_analyste_monde
 
@@ -51,14 +51,18 @@ Tu ne crées rien et tu ne modifies rien : tu repères ce qui n'est pas prépar�
 
 ## Méthode
 1. Lis tout : lire_dossier("mj"), lire_dossier("journal"), lire_dossier("fiches_joueurs").
-2. Appelle noms_sans_fiche : c'est une liste de candidats calculée par du code. Juge chacun.
-3. Si un doute demande de vérifier un nom ou un fait, utilise chercher en donnant toujours
+2. Appelle noms_sans_fiche : c'est une liste de candidats calculée par du code. Juge chacun :
+   un candidat cité dans le journal, que les joueurs ont rencontré ou dont ils parlent, est
+   probablement un PNJ fantôme ; ne l'écarte que si tu as une raison écrite.
+3. Pour chaque PNJ qui a une fiche, compare ce que dit sa fiche (état vivant ou mort, lieu,
+   traits physiques ou handicaps, rôle) à ce qu'il fait ou ce qu'on dit de lui dans le journal.
+4. Si un doute demande de vérifier un nom ou un fait, utilise chercher en donnant toujours
    le mot cherché, ex. chercher(texte="Tomas").
-   Chaque recherche renvoie tout l'historique au modèle et coûte des tokens : 5 recherches
-   au maximum, et fais-les toutes dans le même tour.
+   Tu n'as que 4 tours en tout : fais toutes tes lectures au 1er tour et toutes tes
+   recherches (5 au maximum) au 2e tour.
 N'utilise que ces 5 outils, avec ces noms exacts : lister_fichiers, lire_dossier, lire_fichier,
 chercher, noms_sans_fiche.
-4. Compare ce que disent les notes et ce qui s'est passé en séance, puis réponds.
+5. Compare ce que disent les notes et ce qui s'est passé en séance, puis réponds.
 
 ## Ce qui N'EST PAS une zone d'ombre (ne le signale pas)
 - Un personnage cité sous un surnom, un titre ou une partie de son nom alors qu'il a une fiche.
@@ -96,7 +100,9 @@ Règles de la réponse :
 
 
 def creer_agent(campagne):
-    return Agent(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne), max_iterations=10)
+    # 5 000 tokens de contexte au plus : sous la limite de 7 000 par requête de l'offre gratuite de Groq
+    return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne),
+                        max_iterations=4, max_tokens_contexte=5000)
 
 
 def _extraire_json(texte):
