@@ -18,7 +18,7 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))  # pour importer common/, agents/, outils/
 
-from agents.analyste_monde import NOM, analyser
+from agents.analyste_monde import NOM, ErreurAnalyse, analyser
 from common import traces
 from outils import reglages_llm
 from common.llm import consommation, nouvelle_demande, resume_couts
@@ -60,7 +60,12 @@ def main():
 
     nouvelle_demande()
     traces.titre(f"{NOM} : campagne {args.campagne}")
-    resultat = analyser(args.campagne, args.demande)
+    try:
+        resultat = analyser(args.campagne, args.demande)
+    except ErreurAnalyse as erreur:
+        traces.encadre(str(erreur), "Analyse échouée : rien n'est enregistré", "red")
+        resume_couts()
+        sys.exit(1)
     resultat["consommation"] = consommation()
     afficher(resultat)
     fichier = enregistrer(resultat)

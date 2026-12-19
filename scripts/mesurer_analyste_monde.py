@@ -68,10 +68,15 @@ def main():
     mesures = []
     for _ in range(args.fois if args.relancer else 1):
         if args.relancer:
-            from agents.analyste_monde import analyser
+            from agents.analyste_monde import ErreurAnalyse, analyser
             from scripts.analyser_monde import enregistrer
             nouvelle_demande()
-            analyse = analyser(args.campagne)
+            try:
+                analyse = analyser(args.campagne)
+            except ErreurAnalyse as erreur:
+                traces.encadre(str(erreur), "Analyse échouée (comptée à part, pas comme 0 zone)", "red")
+                mesures.append({"campagne": args.campagne, "echec": str(erreur), "conso": consommation()})
+                continue
             analyse["consommation"] = consommation()
             enregistrer(analyse)
         else:
@@ -81,10 +86,12 @@ def main():
         afficher(mesure, analyse.get("consommation"))
         mesures.append(mesure)
 
-    if len(mesures) > 1:
-        moyenne = sum(m["trouvees"] for m in mesures) / len(mesures)
-        faux = sum(m["faux_positifs"] for m in mesures) / len(mesures)
-        traces.encadre(f"Sur {len(mesures)} analyses : {moyenne:.1f} / {mesures[0]['total']} trouvées en moyenne, "
+    reussies = [m for m in mesures if "echec" not in m]
+    if len(mesures) > 1 and reussies:
+        moyenne = sum(m["trouvees"] for m in reussies) / len(reussies)
+        faux = sum(m["faux_positifs"] for m in reussies) / len(reussies)
+        traces.encadre(f"Sur {len(reussies)} analyses réussies ({len(mesures) - len(reussies)} échouées) : "
+                       f"{moyenne:.1f} / {reussies[0]['total']} trouvées en moyenne, "
                        f"{faux:.1f} faux positifs en moyenne", "Moyenne", "magenta")
 
     fichier = RACINE / "sorties" / args.campagne / f"mesure_{datetime.now():%Y%m%d_%H%M%S}.json"
