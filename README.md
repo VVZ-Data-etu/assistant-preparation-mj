@@ -7,7 +7,7 @@ Un maître du jeu (MJ) novice prépare sa prochaine séance de jeu de rôle. L'a
 propose du contenu cohérent avec le monde et les règles, et **rien n'est écrit dans les notes du MJ
 sans sa validation**.
 
-> État : phase 0, mise en place. Les agents arrivent dans les prochaines étapes.
+> État : phase 2. Premier agent en place : l'analyste du monde. Les autres agents arrivent ensuite.
 
 ## Installation (moins de 10 minutes)
 
@@ -30,19 +30,35 @@ python scripts/verifier_llm.py           # une réponse du modèle puis un table
 python scripts/verifier_api_regles.py    # l'API des règles D&D 5e répond
 ```
 
+## Lancer l'analyste du monde
+
+```bash
+python scripts/analyser_monde.py brumeval                         # zones d'ombre de la campagne
+python scripts/analyser_monde.py brumeval --demande "ils vont aller dans la forêt"
+python scripts/mesurer_analyste_monde.py brumeval                 # score de la dernière analyse
+python -m unittest discover tests                                 # tests sans LLM ni Internet
+```
+
+Les résultats vont dans `sorties/` (hors Git).
+
 ## Structure
 
 ```
 .
+├── agents/               un fichier par agent (analyste_monde.py)
+├── outils/               outils des agents (campagne.py : lecture contrôlée des fichiers)
+├── evaluation/           mesure des agents contre les zones cachées
+├── tests/                tests sans LLM
 ├── common/               kit du cours, repris tel quel (voir common/ORIGINE.md)
-├── scripts/              scripts de vérification de l'installation
+├── donnees/              campagnes de test fictives (voir donnees/README.md)
+├── scripts/              vérification de l'installation, lancement et mesure des agents
 ├── docs/
 │   └── journal_decisions.md   chaque choix, les options écartées, les questions de défense
 ├── .env.example          modèle de configuration, sans clé
 └── requirements.txt
 ```
 
-Dossiers prévus ensuite : `agents/`, `outils/`, `orchestrateur/`, `donnees/` (campagnes fictives), `app.py` (interface Streamlit).
+Dossiers prévus ensuite : `orchestrateur/`, `app.py` (interface Streamlit).
 
 ## Sources et données
 

@@ -1,0 +1,70 @@
+"""
+Lance l'analyste du monde sur une campagne et affiche ses zones d'ombre.
+
+Lancer (depuis la racine du dépôt, .venv activé) :
+    python scripts/analyser_monde.py brumeval
+    python scripts/analyser_monde.py brumeval --demande "les joueurs vont sûrement aller dans la forêt"
+
+Le résultat est enregistré dans sorties/<campagne>/analyse_monde_<date>.json (hors Git) :
+c'est l'état partagé que liront ensuite le créateur et le gardien.
+"""
+
+import argparse
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RACINE))  # pour importer common/, agents/, outils/
+
+from agents.analyste_monde import NOM, analyser
+from common import traces
+from common.llm import consommation, nouvelle_demande, resume_couts
+
+ICONES = {"haute": "!!!", "moyenne": "!! ", "basse": "!  "}
+
+
+def enregistrer(resultat):
+    dossier = RACINE / "sorties" / resultat["campagne"]
+    dossier.mkdir(parents=True, exist_ok=True)
+    fichier = dossier / f"analyse_monde_{datetime.now():%Y%m%d_%H%M%S}.json"
+    fichier.write_text(json.dumps(resultat, ensure_ascii=False, indent=2), encoding="utf-8")
+    return fichier
+
+
+def afficher(resultat):
+    for zone in resultat["zones"]:
+        lignes = [f"Type : {zone.get('type')}   Priorité : {zone.get('priorite')}",
+                  f"Ce qui manque : {zone.get('resume')}",
+                  f"Enjeu : {zone.get('enjeu')}"]
+        lignes += [f"Source : {s['fichier']} : « {s['extrait']} »" for s in zone["sources"]]
+        if zone.get("contraintes"):
+            lignes.append("À respecter : " + " ; ".join(zone["contraintes"]))
+        if zone.get("question_mj"):
+            lignes.append(f"Question au MJ : {zone['question_mj']}")
+        icone = ICONES.get(zone.get("priorite"), "   ")
+        traces.encadre("\n".join(lignes), f"{icone} {zone.get('titre')}", "cyan")
+    for rejet in resultat["rejetees"]:
+        traces.encadre("\n".join(rejet["problemes"]), f"Rejetée par le code : {rejet['zone'].get('titre')}", "red")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Analyste du monde : zones d'ombre d'une campagne.")
+    parser.add_argument("campagne", help="nom du dossier dans donnees/campagnes, ex. brumeval")
+    parser.add_argument("--demande", help="demande libre du MJ (facultatif)")
+    args = parser.parse_args()
+
+    nouvelle_demande()
+    traces.titre(f"{NOM} : campagne {args.campagne}")
+    resultat = analyser(args.campagne, args.demande)
+    resultat["consommation"] = consommation()
+    afficher(resultat)
+    fichier = enregistrer(resultat)
+    traces.titre(f"{len(resultat['zones'])} zones retenues, {len(resultat['rejetees'])} rejetées par le code")
+    print(f"Résultat enregistré : {fichier.relative_to(RACINE)}")
+    resume_couts()
+
+
+if __name__ == "__main__":
+    main()
