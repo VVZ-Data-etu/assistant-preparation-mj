@@ -106,7 +106,7 @@ def outils_analyste_monde(campagne):
 
     def chercher(texte=None):
         if not texte:
-            return {"erreur": "Argument manquant : texte. Exemple : chercher(texte=\"Tomas\")"}
+            return {"erreur": "Argument manquant : texte. Exemple : chercher(texte=\"Martin\")"}
         return chercher_dans_campagne(campagne, texte)
 
     def noms_sans_fiche():
@@ -124,13 +124,13 @@ def outils_analyste_monde(campagne):
                                         "fiches_joueurs = fiches des personnages"}}, requis=[])),
         (lire_fichier, schema_outil(
             "lire_fichier", "Renvoie le contenu d'un seul fichier.",
-            {"chemin": {"type": "string", "description": "Chemin donné par lister_fichiers, ex. mj/pnj/baron.md"}},
+            {"chemin": {"type": "string", "description": "Chemin donné par lister_fichiers, ex. mj/pnj/forgeron.md"}},
             requis=[])),
         (chercher, schema_outil(
             "chercher",
             "Cherche un mot ou un nom dans tous les fichiers lisibles (sans tenir compte des majuscules "
             "ni des accents) et renvoie chaque ligne où il apparaît, avec son fichier.",
-            {"texte": {"type": "string", "description": "Le mot ou le nom à chercher, ex. Tomas"}},
+            {"texte": {"type": "string", "description": "Le mot ou le nom à chercher, ex. Martin"}},
             requis=[])),
         (noms_sans_fiche, schema_outil(
             "noms_sans_fiche",

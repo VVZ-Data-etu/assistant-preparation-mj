@@ -37,8 +37,9 @@ def enregistrer(resultat):
 def afficher(resultat):
     for zone in resultat["zones"]:
         lignes = [f"Type : {zone.get('type')}   Priorité : {zone.get('priorite')}",
-                  f"Ce qui manque : {zone.get('resume')}",
-                  f"Enjeu : {zone.get('enjeu')}"]
+                  f"Ce qui manque : {zone.get('resume')}"]
+        if zone.get("enjeu"):
+            lignes.append(f"Enjeu : {zone['enjeu']}")
         lignes += [f"Source : {s['fichier']} : « {s['extrait']} »" for s in zone["sources"]]
         if zone.get("contraintes"):
             lignes.append("À respecter : " + " ; ".join(zone["contraintes"]))

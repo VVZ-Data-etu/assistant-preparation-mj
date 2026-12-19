@@ -29,7 +29,7 @@ from outils.campagne import citation_trouvee, outils_analyste_monde
 NOM = "Analyste du monde"
 
 TYPES = {
-    "pnj_fantome": "PNJ fantôme : un personnage cité (nommé ou désigné, ex. « le neveu du baron ») "
+    "pnj_fantome": "PNJ fantôme : un personnage cité (nommé ou désigné, ex. « le cousin de l'aubergiste ») "
                    "qui n'a pas de fiche dans mj/pnj et dont le MJ ne sait presque rien.",
     "lieu_vide": "Lieu vide : un lieu cité ou visité qui n'a aucune description utilisable, "
                  "ou que le MJ a marqué comme à faire.",
@@ -50,19 +50,26 @@ Tu ne crées rien et tu ne modifies rien : tu repères ce qui n'est pas prépar�
 {chr(10).join(f"- {cle} : {texte}" for cle, texte in TYPES.items())}
 
 ## Méthode
-1. Lis tout : lire_dossier("mj"), lire_dossier("journal"), lire_dossier("fiches_joueurs").
-2. Appelle noms_sans_fiche : c'est une liste de candidats calculée par du code. Juge chacun :
-   un candidat cité dans le journal, que les joueurs ont rencontré ou dont ils parlent, est
-   probablement un PNJ fantôme ; ne l'écarte que si tu as une raison écrite.
-3. Pour chaque PNJ qui a une fiche, compare ce que dit sa fiche (état vivant ou mort, lieu,
-   traits physiques ou handicaps, rôle) à ce qu'il fait ou ce qu'on dit de lui dans le journal.
-4. Si un doute demande de vérifier un nom ou un fait, utilise chercher en donnant toujours
-   le mot cherché, ex. chercher(texte="Tomas").
-   Tu n'as que 4 tours en tout : fais toutes tes lectures au 1er tour et toutes tes
-   recherches (5 au maximum) au 2e tour.
-N'utilise que ces 5 outils, avec ces noms exacts : lister_fichiers, lire_dossier, lire_fichier,
-chercher, noms_sans_fiche.
-5. Compare ce que disent les notes et ce qui s'est passé en séance, puis réponds.
+Tour 1 : lis tout en un seul tour : lire_dossier("mj"), lire_dossier("journal"),
+lire_dossier("fiches_joueurs") et noms_sans_fiche (candidats calculés par du code).
+Tour 2 : tu as déjà tout lu. N'utilise chercher que pour un doute précis (3 recherches au
+plus, toutes dans ce tour, toujours avec le mot cherché, ex. chercher(texte="Martin")).
+Puis réponds. Tu n'as que 4 tours en tout. Outils autorisés, noms exacts : lister_fichiers,
+lire_dossier, lire_fichier, chercher, noms_sans_fiche.
+
+Avant de répondre, passe en revue CHACUN de ces points, un par un :
+a. Chaque candidat de noms_sans_fiche : s'il est cité dans le journal ou lié à une intrigue,
+   c'est un PNJ fantôme ou un lieu vide ; ne l'écarte que pour une raison écrite.
+b. Chaque PNJ qui a une fiche : sa fiche (vivant ou mort, lieu, traits physiques, handicap,
+   rôle) est-elle compatible avec ce qu'il fait ou ce qu'on dit de lui dans le journal ?
+c. Chaque lieu cité dans les notes ou visité dans le journal : a-t-il une description ?
+d. Chaque intrigue de mj/intrigues : son explication et sa prochaine étape sont-elles écrites ?
+e. Chaque objet, document ou indice que les joueurs ont trouvé ou reçu (arme, symbole,
+   message...) : sait-on ce qu'il ouvre, contient ou prouve, et qui l'a laissé ?
+f. Chaque personnage qui s'est enfui, a disparu ou reste inconnu : son identité est-elle décidée ?
+g. Chaque objectif écrit dans une fiche de personnage joueur : le MJ a-t-il prévu quelque chose ?
+h. Chaque fait raconté deux fois (lieu, date, direction, nom) : les deux versions sont-elles les mêmes ?
+Il n'y a pas de nombre maximum de zones : signale tout ce qui passe ce contrôle.
 
 ## Ce qui N'EST PAS une zone d'ombre (ne le signale pas)
 - Un personnage cité sous un surnom, un titre ou une partie de son nom alors qu'il a une fiche.
@@ -81,17 +88,16 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, de cette forme
 {{"zones": [
   {{"type": "une des 5 clés ci-dessus",
     "titre": "nom court de la zone",
-    "resume": "ce qui manque, en 1 ou 2 phrases",
+    "resume": "ce qui manque et pourquoi le MJ en aura besoin",
     "sources": [{{"fichier": "chemin exact, ex. journal/seance_03.md", "extrait": "copie EXACTE d'un morceau de ligne"}}],
-    "enjeu": "pourquoi le MJ en aura besoin à la prochaine séance",
     "priorite": "haute | moyenne | basse",
     "contraintes": ["fait déjà établi qu'une création devra respecter, tiré des notes ou du journal"],
     "question_mj": "question à poser au MJ, ou null"}}
 ]}}
 Règles de la réponse (ta réponse est coupée au-delà d'environ 2 000 tokens : sois bref) :
 - JSON compact : une zone par ligne, sans indentation ni retour à la ligne dans une zone.
-- titre : 6 mots au plus. resume : 1 phrase de 25 mots au plus. enjeu : 15 mots au plus.
-- extrait : 15 mots au plus. contraintes : 3 au plus, 10 mots chacune. question_mj : 1 phrase.
+- titre : 6 mots au plus. resume : 25 mots au plus. extrait : 12 mots au plus.
+- contraintes : 2 au plus, 10 mots chacune. question_mj : 15 mots au plus.
 - Trie les zones de la plus importante à la moins importante.
 - Chaque zone cite au moins une source. Un extrait est une copie exacte du texte lu (pas une
   reformulation) : il sera vérifié automatiquement et la zone sera rejetée s'il est introuvable.
