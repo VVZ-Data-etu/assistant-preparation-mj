@@ -14,8 +14,9 @@ personnelle réelle. Seules les règles officielles viennent d'une source publiq
 │   └── intrigues/      une note par intrigue
 ├── journal/            ce qui s'est passé à chaque séance jouée (seance_01.md, ...)
 ├── joueurs/            notes de chaque joueur (voix du personnage) + fiche du personnage (.json)
-└── _solution.md        zones d'ombre cachées volontairement : JAMAIS lu par les agents,
-                        sert seulement à mesurer combien l'analyste en trouve
+├── _solution.md        zones d'ombre cachées volontairement : JAMAIS lu par les agents,
+│                       sert seulement à mesurer combien l'analyste en trouve
+└── _mesure.json        les mêmes zones en mots-clés, lues par evaluation/mesure_zones.py
 ```
 
 Les notes imitent un vrai MJ : abréviations, idées en vrac, notes inégales.
