@@ -54,3 +54,10 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Mesure** : `scripts/mesurer_analyste_monde.py` compare la sortie aux zones cachées (`_mesure.json`, mots-clés tirés de `_solution.md`) : zones trouvées, fausses pistes signalées, zones non reconnues.
 - **Question gênante** : « Et si le LLM invente une zone d'ombre ? » → Il doit citer un extrait exact, vérifié en code ; sans preuve, la zone n'arrive jamais au MJ. On mesure aussi les faux positifs sur Les Saules, une campagne presque sans trous.
 - **Question gênante** : « Ce n'est pas du sur-mesure pour Brumeval ? » → Le prompt ne cite aucun élément d'une campagne ; Hautecrête n'est jamais utilisée pour le régler et sert à la mesure finale.
+
+## D8 · Plafond de contexte en code pour l'offre gratuite de Groq (19/12/2026)
+
+- **Constat** (premier essai réel) : dans la boucle ReAct, tout l'historique est renvoyé à chaque appel ; au 4e appel sur Brumeval, une seule requête dépassait la limite de Groq (erreur 413, 7 000 tokens d'entrée par minute pour qwen3.8-27b).
+- **Décision** : `AgentEconome` (agents/agent_econome.py) reprend la boucle du kit et estime la taille du contexte avant chaque appel ; au-delà de 5 000 tokens, ou au 4e tour, l'appel part sans outils avec la consigne de conclure. Les sorties d'outils sont compactées (fiches sans statistiques, noms sans fiche en « fichier:ligne », 15 résultats de recherche au plus). Après une erreur 429, on attend jusqu'à 2 minutes.
+- **Écarté** : changer de modèle ou payer (on garde la stack conseillée) ; modifier `common/` (le kit reste tel quel).
+- **Question gênante** : « Votre agent peut-il rater des zones parce qu'il est coupé ? » → Oui, c'est un compromis coût/qualité mesuré : la mesure donne le score avec ce plafond, et le plafond se règle en un paramètre si on passe à une offre payante.
