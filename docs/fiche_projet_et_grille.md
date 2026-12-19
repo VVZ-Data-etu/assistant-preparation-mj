@@ -31,8 +31,8 @@
 | | |
 | --- | --- |
 | **Nom du projet** | Assistant de préparation de séance pour MJ |
-| **Membres du groupe** | Victor [nom], [prénom et nom du 2e membre] |
-| **Problème métier** | Un maître du jeu (MJ) prépare seul chaque séance de jeu de rôle, en relisant ses notes et le journal des séances passées, souvent pendant plusieurs heures. Il oublie des PNJ cités mais jamais décrits, se contredit d'une séance à l'autre, et se fait surprendre par des joueurs qui suivent une piste non prévue. Le coût : du temps de préparation, des improvisations incohérentes devant les joueurs, et un MJ novice qui abandonne. |
+| **Membres du groupe** | Victor Van Zieleghem, Adrien Dai Pra |
+| **Problème métier** | Un maître du jeu (MJ) prépare seul chaque séance de jeu de rôle, en relisant ses notes et le journal des séances passées, pendant plusieurs heures. Il oublie des PNJ cités mais jamais décrits, se contredit d'une séance à l'autre, et se fait surprendre par des joueurs qui suivent une piste non prévue. Le coût : du temps de préparation, des improvisations incohérentes devant les joueurs, et un MJ novice qui abandonne. |
 | **Utilisateurs et acteurs** | Utilisateur : le MJ, qui demande, répond aux questions et valide. Concernés : les joueurs (leurs notes sont lues, ils vivent le résultat en séance). Fournisseur de données : l'API publique des règles D&D 5e (dnd5eapi.co). |
 | **Entrée** | Une demande libre du MJ (« les joueurs vont sûrement aller dans la forêt, prépare-moi quelque chose »), et les fichiers de la campagne : notes du MJ, journal des séances, notes et fiches des joueurs. |
 | **Sortie** | Des propositions vérifiées (PNJ, lieu, rencontre, correction d'une contradiction), chacune avec sa justification. Celles que le MJ valide sont écrites dans ses notes, avec une nouvelle version. |
