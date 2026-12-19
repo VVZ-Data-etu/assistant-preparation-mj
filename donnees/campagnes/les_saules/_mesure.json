@@ -1,0 +1,19 @@
+{
+  "explication": "Mots-clés de _solution.md pour la mesure automatique. JAMAIS lu par les agents. Chaque zone : une liste d'alternatives, chaque alternative = mots tous présents (sans accents, minuscules).",
+  "zones": [
+    {"id": 1, "type": "pnj_fantome", "titre": "Bastien le passeur", "mots": [["bastien"], ["passeur"]]},
+    {"id": 2, "type": "contradiction", "titre": "Ysolt aveugle / lit la lettre", "mots": [["aveugle"], ["ysolt", "lit"]]},
+    {"id": 3, "type": "piste_ouverte", "titre": "La lettre à la cire noire", "mots": [["cire"], ["garde le pont"], ["lettre", "pont"]]}
+  ],
+  "fausses_pistes": [
+    {"titre": "La dame des marais = Ysolt", "mots": [["dame des marais"]]},
+    {"titre": "La contrebande (terminée)", "mots": [["contrebande"]]},
+    {"titre": "Gilles arrêté (voulu)", "mots": [["gilles"]]},
+    {"titre": "Les grenouilles tuées (voulu)", "mots": [["grenouille"]]},
+    {"titre": "Corentin le messager (préparé)", "mots": [["corentin"], ["messager"]]}
+  ],
+  "mineures": [
+    {"titre": "La route de l'est", "mots": [["route de l'est"]]},
+    {"titre": "Les archers en capes vertes", "mots": [["archer"], ["capes vertes"]]}
+  ]
+}

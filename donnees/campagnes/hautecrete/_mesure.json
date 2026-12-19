@@ -1,0 +1,31 @@
+{
+  "explication": "Mots-clés de _solution.md pour la mesure automatique. JAMAIS lu par les agents. Chaque zone : une liste d'alternatives, chaque alternative = mots tous présents (sans accents, minuscules).",
+  "zones": [
+    {"id": 1, "type": "pnj_fantome", "titre": "Maître Corvin", "mots": [["corvin"]]},
+    {"id": 2, "type": "pnj_fantome", "titre": "Le contremaître Ulrik", "mots": [["ulrik"]]},
+    {"id": 3, "type": "pnj_fantome", "titre": "L'ingénieur", "mots": [["ingenieur"]]},
+    {"id": 4, "type": "lieu_vide", "titre": "La Fosse / le marché noir", "mots": [["fosse"], ["marche noir"]]},
+    {"id": 5, "type": "lieu_vide", "titre": "La galerie 7", "mots": [["galerie 7"], ["galerie", "7"]]},
+    {"id": 6, "type": "lieu_vide", "titre": "Le temple de Moradin", "mots": [["moradin"]]},
+    {"id": 7, "type": "intrigue_sans_suite", "titre": "Les disparitions de mineurs", "mots": [["disparition"], ["mineurs", "enleve"]]},
+    {"id": 8, "type": "intrigue_sans_suite", "titre": "La grève", "mots": [["greve"]]},
+    {"id": 9, "type": "contradiction", "titre": "Effondrement 10 ans / 30 ans", "mots": [["10 ans"], ["30 ans"], ["dix ans"], ["trente ans"]]},
+    {"id": 10, "type": "contradiction", "titre": "Fantôme nain / femme humaine", "mots": [["fantome"], ["tharn"]]},
+    {"id": 11, "type": "contradiction", "titre": "Hilda / Gorm", "mots": [["gorm"], ["hilda"]]},
+    {"id": 12, "type": "piste_ouverte", "titre": "La pierre bleue", "mots": [["pierre bleue"], ["pierre", "chante"]]},
+    {"id": 13, "type": "piste_ouverte", "titre": "Le message codé du mur", "mots": [["message"], ["code"]]},
+    {"id": 14, "type": "piste_ouverte", "titre": "Le mentor de Kaelen", "mots": [["mentor"]]},
+    {"id": 15, "type": "piste_ouverte", "titre": "Les registres volés", "mots": [["registre"]]}
+  ],
+  "fausses_pistes": [
+    {"titre": "La Chouette = Mirelle", "mots": [["chouette"], ["mirelle"]]},
+    {"titre": "Edric Varrel (fiche complète)", "mots": [["varrel"], ["edric"]]},
+    {"titre": "Le refuge du col (corrigé par le MJ)", "mots": [["refuge"]]},
+    {"titre": "Les goules tuées (voulu)", "mots": [["goule"]]}
+  ],
+  "mineures": [
+    {"titre": "La patronne Berthe", "mots": [["berthe"]]},
+    {"titre": "Le quartier de la Compagnie", "mots": [["quartier"], ["compagnie"]]},
+    {"titre": "Le col", "mots": [["col"]]}
+  ]
+}

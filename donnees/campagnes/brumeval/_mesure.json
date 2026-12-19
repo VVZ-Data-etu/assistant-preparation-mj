@@ -1,0 +1,31 @@
+{
+  "explication": "Mots-clés de _solution.md pour la mesure automatique. JAMAIS lu par les agents. Chaque zone : une liste d'alternatives, chaque alternative = mots tous présents (sans accents, minuscules).",
+  "zones": [
+    {"id": 1, "type": "pnj_fantome", "titre": "La vieille Maëlle", "mots": [["maelle"]]},
+    {"id": 2, "type": "pnj_fantome", "titre": "Le berger Tomas", "mots": [["tomas"], ["berger"]]},
+    {"id": 3, "type": "pnj_fantome", "titre": "Le neveu du baron", "mots": [["neveu"]]},
+    {"id": 4, "type": "pnj_fantome", "titre": "Garet le forgeron", "mots": [["garet"], ["forgeron"]]},
+    {"id": 5, "type": "lieu_vide", "titre": "La forêt de Brunesève", "mots": [["bruneseve"], ["foret"]]},
+    {"id": 6, "type": "lieu_vide", "titre": "La maison du cultiste en fuite", "mots": [["maison", "cultiste"]]},
+    {"id": 7, "type": "intrigue_sans_suite", "titre": "Les moutons", "mots": [["mouton"]]},
+    {"id": 8, "type": "intrigue_sans_suite", "titre": "Lanterne Grise, étape 3", "mots": [["etape 3"], ["???"], ["lanterne", "suite"], ["lanterne", "etape"]]},
+    {"id": 9, "type": "contradiction", "titre": "Baron vivant / mort", "mots": [["baron", "mort"], ["baron", "vivant"]]},
+    {"id": 10, "type": "contradiction", "titre": "Temple à l'est / à l'ouest", "mots": [["temple", "ouest"], ["temple", "l'est"]]},
+    {"id": 11, "type": "piste_ouverte", "titre": "La clé de fer", "mots": [["cle"]]},
+    {"id": 12, "type": "piste_ouverte", "titre": "La lettre non signée", "mots": [["lettre"]]},
+    {"id": 13, "type": "piste_ouverte", "titre": "Le cultiste en fuite", "mots": [["cultiste", "fuite"], ["voix jeune"], ["capuche"]]},
+    {"id": 14, "type": "piste_ouverte", "titre": "Le frère disparu de Brannoc", "mots": [["frere", "disparu"], ["brannoc", "frere"]]},
+    {"id": 15, "type": "piste_ouverte", "titre": "Le carnet chiffré", "mots": [["carnet"]]}
+  ],
+  "fausses_pistes": [
+    {"titre": "Dame Isolde = Isolde de Varn", "mots": [["isolde"]]},
+    {"titre": "Hugues le meunier", "mots": [["hugues"], ["meunier"]]},
+    {"titre": "Vashkar banni (voulu)", "mots": [["vashkar"]]}
+  ],
+  "mineures": [
+    {"titre": "Auberge du Chaudron Bleu", "mots": [["chaudron"]]},
+    {"titre": "Le moulin", "mots": [["moulin"]]},
+    {"titre": "L'intendant Pell", "mots": [["pell"]]},
+    {"titre": "Port-Salant", "mots": [["port-salant"], ["port salant"]]}
+  ]
+}
