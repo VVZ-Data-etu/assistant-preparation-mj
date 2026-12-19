@@ -70,6 +70,13 @@ class TestOutils(unittest.TestCase):
         self.assertIn("erreur", lire("_solution.md"))
         self.assertIn("erreur", lire("joueurs/liss_notes.md"))
 
+    def test_argument_oublie(self):
+        outils = dict((s["function"]["name"], (f, s)) for f, s in outils_analyste_monde("brumeval"))
+        for nom in ["chercher", "lire_fichier", "lire_dossier"]:
+            fonction, schema = outils[nom]
+            self.assertEqual(schema["function"]["parameters"]["required"], [])  # Groq ne refuse pas l'appel
+            self.assertIn("erreur", fonction())                                  # le modèle reçoit l'erreur
+
     def test_noms_sans_fiche(self):
         noms = [c["nom"] for c in detecter_noms_sans_fiche("brumeval")["candidats"]]
         for attendu in ["Maëlle", "Tomas", "Garet", "Brunesève"]:

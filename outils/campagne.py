@@ -80,6 +80,9 @@ def _limiter(texte):
 # --- Outils donnés au LLM ----------------------------------------------------
 # Chaque fabrique reçoit la campagne et renvoie (fonction, schéma) : le LLM ne choisit
 # jamais la campagne, il ne peut donc pas aller lire ailleurs.
+# Les arguments sont déclarés facultatifs (requis=[]) et vérifiés ici, dans le code : si le
+# modèle oublie un argument, il reçoit un message d'erreur clair et se corrige au tour suivant.
+# Avec un argument « obligatoire », Groq refuse lui-même l'appel (erreur 400) et la boucle s'arrête.
 
 def outils_analyste_monde(campagne):
     dossier_campagne(campagne)  # vérifie tout de suite que la campagne existe
@@ -87,19 +90,23 @@ def outils_analyste_monde(campagne):
     def lister_fichiers():
         return {"fichiers": fichiers_autorises(campagne)}
 
-    def lire_dossier(dossier):
+    def lire_dossier(dossier=None):
         if dossier not in DOSSIERS:
             return {"erreur": f"Dossier inconnu : {dossier!r}. Choix : {list(DOSSIERS)}"}
         morceaux = [f"=== {c}\n{_lire(campagne, c).strip()}" for c in fichiers_autorises(campagne, dossier)]
         return _limiter("\n\n".join(morceaux)) or "(dossier vide)"
 
-    def lire_fichier(chemin):
+    def lire_fichier(chemin=None):
+        if not chemin:
+            return {"erreur": "Argument manquant : chemin. Exemple : lire_fichier(chemin=\"mj/monde.md\")"}
         try:
             return _limiter(_lire(campagne, chemin))
         except (PermissionError, FileNotFoundError) as erreur:
             return {"erreur": str(erreur)}
 
-    def chercher(texte):
+    def chercher(texte=None):
+        if not texte:
+            return {"erreur": "Argument manquant : texte. Exemple : chercher(texte=\"Tomas\")"}
         return chercher_dans_campagne(campagne, texte)
 
     def noms_sans_fiche():
@@ -114,15 +121,17 @@ def outils_analyste_monde(campagne):
             "Le plus économique pour tout lire.",
             {"dossier": {"type": "string", "enum": list(DOSSIERS),
                          "description": "mj = notes du MJ ; journal = séances jouées ; "
-                                        "fiches_joueurs = fiches des personnages"}})),
+                                        "fiches_joueurs = fiches des personnages"}}, requis=[])),
         (lire_fichier, schema_outil(
             "lire_fichier", "Renvoie le contenu d'un seul fichier.",
-            {"chemin": {"type": "string", "description": "Chemin donné par lister_fichiers, ex. mj/pnj/baron.md"}})),
+            {"chemin": {"type": "string", "description": "Chemin donné par lister_fichiers, ex. mj/pnj/baron.md"}},
+            requis=[])),
         (chercher, schema_outil(
             "chercher",
             "Cherche un mot ou un nom dans tous les fichiers lisibles (sans tenir compte des majuscules "
             "ni des accents) et renvoie chaque ligne où il apparaît, avec son fichier.",
-            {"texte": {"type": "string", "description": "Le mot ou le nom à chercher, ex. Tomas"}})),
+            {"texte": {"type": "string", "description": "Le mot ou le nom à chercher, ex. Tomas"}},
+            requis=[])),
         (noms_sans_fiche, schema_outil(
             "noms_sans_fiche",
             "Calculé par du code, sans IA : la liste des noms propres cités dans les notes, le journal ou "

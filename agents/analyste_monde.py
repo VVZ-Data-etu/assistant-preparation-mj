@@ -52,7 +52,10 @@ Tu ne crées rien et tu ne modifies rien : tu repères ce qui n'est pas prépar�
 ## Méthode
 1. Lis tout : lire_dossier("mj"), lire_dossier("journal"), lire_dossier("fiches_joueurs").
 2. Appelle noms_sans_fiche : c'est une liste de candidats calculée par du code. Juge chacun.
-3. Si un doute demande de vérifier un nom ou un fait, utilise chercher.
+3. Si un doute demande de vérifier un nom ou un fait, utilise chercher en donnant toujours
+   le mot cherché, ex. chercher(texte="Tomas").
+N'utilise que ces 5 outils, avec ces noms exacts : lister_fichiers, lire_dossier, lire_fichier,
+chercher, noms_sans_fiche.
 4. Compare ce que disent les notes et ce qui s'est passé en séance, puis réponds.
 
 ## Ce qui N'EST PAS une zone d'ombre (ne le signale pas)
