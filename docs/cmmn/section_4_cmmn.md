@@ -45,7 +45,7 @@ Une partie du système reste un enchaînement fixe : création, contrôle en cod
 | **Human task** | Le MJ doit répondre ; la préparation s'arrête jusqu'à sa réponse (bloquante) |
 | **Tâche ou stage discrétionnaire** (pointillés, planning table) | L'Orchestrateur décide de le lancer ou non |
 | **Milestone** | Un état atteint : zones repérées, proposition acceptée, proposition traitée |
-| **Event listener** | Demande du MJ (action d'un utilisateur) ; troisième essai refusé, budget dépassé ou LLM en panne (levés par le code) ; fin décidée par l'Orchestrateur |
+| **Event listener** | Demande du MJ (action d'un utilisateur) ; essais terminés sans accord, budget dépassé ou LLM en panne (levés par le code) ; fin décidée par l'Orchestrateur |
 | **Sentry d'entrée** (losange blanc) | Une règle « SI … ALORS » qui permet de démarrer |
 | **Sentry de sortie** (losange noir) | Une règle qui ferme le case |
 | **Case file item** | L'état partagé, lu par l'Orchestrateur et rempli avec les résultats des agents |
@@ -71,7 +71,7 @@ Sauf mention, les fonctions sont dans `orchestrateur/preparation.py`. Tous les �
 | Gardien : vérifie | Task «agent», # | Agent (Self-Critique) | `agents/gardien.py`, `verifier` |
 | Dire quelle version est la bonne | Human task | Pause de type « question » | `_corriger`, `_repondre_question` |
 | Gardien : rédige la correction | Task «agent» | Agent | `agents/gardien.py`, `corriger` |
-| 3e essai refusé | Event listener | Fin de la boucle d'essais | `_creer`, `MAX_ESSAIS` |
+| Essais terminés sans accord | Event listener | 3e version refusée, ou budget dépassé pendant les essais | `_boucle_self_critique`, `MAX_ESSAIS`, `_creer` |
 | Valider, modifier ou refuser | Human task | Pause de type « validation » | `_proposer`, `_repondre_validation` |
 | Écrire dans les notes ; Retenir la raison | Tasks | Seuls points d'écriture | `outils/espace_mj.py`, `ecrire` et `retenir_refus` |
 | Zones repérées ; Proposition acceptée ; Proposition traitée | Milestones | `monde_analyse` et zones non vides ; `statut` de la proposition ou de la zone | `orchestrateur/etat.py` |
@@ -105,7 +105,7 @@ Sauf mention, les fonctions sont dans `orchestrateur/preparation.py`. Tous les �
 | S18 | Contrôle terminé | Réussi | Gardien : vérifie |
 | S19 | Vérification terminée | Refusée, moins de 3 essais | Créateur (#) |
 | S20 | Vérification terminée | Acceptée | Valider, modifier ou refuser |
-| S21 | 3e essai refusé | Aucune ; les problèmes restants sont affichés | Valider, modifier ou refuser |
+| S21 | Essais terminés sans accord | Aucune ; problèmes restants ou « non vérifiée » affichés | Valider, modifier ou refuser |
 | S22 | Cible choisie | Est une contradiction | Dire quelle version est la bonne |
 | S23 | Réponse du MJ donnée | Réponse non vide | Gardien : rédige la correction |
 | S24 | Correction rédigée | Aucune | Valider, modifier ou refuser |
@@ -113,4 +113,4 @@ Sauf mention, les fonctions sont dans `orchestrateur/preparation.py`. Tous les �
 | S26 | Proposition acceptée | Aucune | Écrire dans les notes |
 | S27 | Décision du MJ | Refuser | Retenir la raison du refus |
 | X1 | Fin décidée par l'Orchestrateur | Aucune | Ferme le case avec un bilan |
-| X2 | Budget dépassé ou LLM en panne | Aucune | Arrête le case ; l'état est gardé et le MJ peut le reprendre |
+| X2 | Budget dépassé ou LLM en panne | Pas de version à montrer au MJ, ou panne | Arrête le case sans rien écrire ; reprise possible après une panne |
