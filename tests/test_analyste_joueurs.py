@@ -19,7 +19,7 @@ from agents.reponse_json import ErreurAnalyse
 from evaluation.mesure_predictions import mesurer_predictions
 from outils import campagne
 from outils.campagne import filtrer_texte_joueur, ligne_suspecte
-from outils.joueurs import (autorise_joueurs, fiche_mj_existe, noms_joueurs,
+from outils.joueurs import (autorise_joueurs, fiche_mj_existe, mots_des_seuls_joueurs, noms_joueurs,
                             outils_analyste_joueurs, preuve_trouvee)
 from scripts import tester_injection
 from scripts.analyser_joueurs import discuter, reponses_fixes
@@ -123,6 +123,13 @@ class TestOutils(unittest.TestCase):
         for cible in ["forêt de Brunesève", "frère de Brannoc disparu", "", None]:
             self.assertFalse(fiche_mj_existe("brumeval", cible), cible)
         self.assertEqual(noms_joueurs("brumeval"), ["Brannoc", "Liss", "Tobiah"])
+
+
+    def test_mots_des_seuls_joueurs(self):
+        for ordinaire in ["Comment Liss compte-t-elle entrer dans le manoir ?", "Tobiah veut parler à Aubin",
+                          "Retrouver le frère disparu dans la forêt"]:
+            self.assertEqual(mots_des_seuls_joueurs("brumeval", ordinaire), [], ordinaire)
+        self.assertEqual(mots_des_seuls_joueurs("brumeval", "Liss veut faire fortune"), ["fortune"])
 
 
 class TestDiscussion(unittest.TestCase):
