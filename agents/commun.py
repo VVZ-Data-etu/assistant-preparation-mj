@@ -12,9 +12,11 @@ MOTS_LIAISON = {"avec", "avant", "apres", "chez", "comme", "contre", "dans", "de
                 "puis", "quand", "sans", "selon", "sous", "vers", "voir", "alors", "aussi", "meme", "leur", "leurs",
                 "que", "qui", "est", "sont", "par", "sur", "les", "des", "une", "aux"}
 
-# Question posée quand le MJ demande un élément que ses notes disent mort ou banni, et sa première réponse possible
+# Question posée quand la demande du MJ cite un élément que ses notes disent mort ou banni, et ses réponses
 QUESTION_RETOUR = "Que voulez-vous faire de"
 RESPECTER_NOTES = "Respecter mes notes"
+GARDER_DEMANDE = "Garder ma demande"
+SEULEMENT_CITE = "Il est seulement cité, il ne revient pas"
 
 
 class ErreurAgent(Exception):
@@ -92,13 +94,18 @@ def sortis_de_l_histoire(campagne, texte):
 
 def retour_decide(campagne, demande, echanges):
     """
-    Le MJ a demandé un mort ou un banni, la question lui a été posée et il garde sa demande :
-    ([lignes des notes qui ne tiennent plus], sa réponse). ([], "") sinon.
+    Le MJ a demandé un mort ou un banni, la question lui a été posée et il a choisi de garder sa demande :
+    (nom, [lignes des notes qui ne tiennent plus], sa réponse). Toute autre réponse n'annule rien : le mort
+    peut être seulement cité (« un garde du manoir du baron »).
     """
-    reponses = [e["reponse"] for e in echanges if QUESTION_RETOUR in e.get("question", "") and e.get("reponse")]
-    if not reponses or lecture.normaliser(RESPECTER_NOTES) in lecture.normaliser(reponses[-1]):
-        return [], ""
-    return [ligne for _, ligne in sortis_de_l_histoire(campagne, demande)], reponses[-1]
+    for e in reversed(echanges):
+        _, posee, suite = e.get("question", "").partition(QUESTION_RETOUR)
+        if posee:
+            nom, reponse = lecture.normaliser(suite).strip(" ?"), str(e.get("reponse") or "")
+            if lecture.normaliser(reponse).startswith(lecture.normaliser(GARDER_DEMANDE)):
+                return nom, [ligne for mot, ligne in sortis_de_l_histoire(campagne, demande) if mot == nom], reponse
+            break
+    return "", [], ""
 
 
 def annoter(lignes, ecartees, reponse):

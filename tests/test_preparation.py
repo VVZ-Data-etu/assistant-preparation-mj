@@ -225,7 +225,7 @@ class TestBoucleCreateurGardien(Base):
         self.assertEqual(self.recus_par("Créateur"), [])
         etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["le culte a la clé"]}))
         self.assertEqual(etat.attente["type"], "validation")
-        self.assertIn("[NE TIENT PLUS, le MJ a décidé : le culte a la clé]", self.recus_par("Gardien")[-1])
+        self.assertIn("À contrôler en premier", self.recus_par("Gardien")[-1])
 
     def test_fiche_hors_sujet_refusee_sans_llm(self):
         self.scenario([outil("creer", nature="pnj")], [creation("Mara le Scribe"), creation("Le retour de Vashkar")], [OK])
@@ -248,6 +248,16 @@ class TestBoucleCreateurGardien(Base):
             for ligne in recu.splitlines():  # aucune ligne « banni » sans la décision, monde.md compris
                 if re.search(r"Vashkar (est|a été) banni", ligne) and "Que voulez-vous faire" not in ligne:
                     self.assertIn("NE TIENT PLUS", ligne)
+
+    def test_un_mort_seulement_cite_ne_bloque_rien(self):
+        demande = "Le groupe retourne au manoir du baron, prépare un garde qui leur barre la route"
+        for reponse in ("le baron est bien mort, je veux juste un garde", "Il est seulement cité, il ne revient pas", ""):
+            self.scenario([outil("creer", nature="pnj")], [creation("Garde Rolf")], [OK])
+            etat = self.lancer(demande)
+            self.assertIn("Il est seulement cité, il ne revient pas", etat.attente["questions"][0]["options"])
+            etat = preparation.avancer(preparation.repondre(etat, {"reponses": [reponse]}))
+            self.assertEqual([e["verdict"] for e in etat.proposition("P1")["essais"]], ["accepte"], reponse)
+            self.assertNotIn("NE TIENT PLUS", "".join(self.recus_par("Créateur") + self.recus_par("Gardien")))
 
     def test_respecter_ses_notes_laisse_changer_de_sujet(self):
         self.scenario([outil("creer", nature="pnj")], [creation("Mara le Scribe")], [OK])

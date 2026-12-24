@@ -22,7 +22,8 @@ import uuid
 import openai
 
 from agents import analyste_monde, createur, gardien
-from agents.commun import QUESTION_RETOUR, RESPECTER_NOTES, ErreurAgent, echanges_en_texte, sortis_de_l_histoire
+from agents.commun import (GARDER_DEMANDE, QUESTION_RETOUR, RESPECTER_NOTES, SEULEMENT_CITE, ErreurAgent, echanges_en_texte,
+                           retour_decide, sortis_de_l_histoire)
 from common import llm, traces
 from orchestrateur import superviseur
 from orchestrateur.etat import RACINE_SORTIES, EtatPreparation, charger, lister  # noqa: F401 (utilisés par l'interface)
@@ -43,7 +44,7 @@ BUDGET_TOKENS = 60_000            # remplacés par LLM_BUDGET_TOKENS et LLM_BUDG
 BUDGET_APPELS = 25
 
 MJ = "MJ"
-OPTIONS_CONFLIT = [RESPECTER_NOTES, "Garder ma demande, avec une explication dans l'histoire"]
+OPTIONS_CONFLIT = [RESPECTER_NOTES, f"{GARDER_DEMANDE}, avec une explication dans l'histoire"]
 
 
 class ReponseInvalide(ValueError):
@@ -249,7 +250,7 @@ def _creer(etat, arguments):
         etat.creation["question_posee"] = True
         _attendre(etat, "question", reprendre=True, agent=gardien.NOM, cible=None, questions=[{
             "texte": f"Vos notes disent : « {ligne.partition(' ')[2]} » {QUESTION_RETOUR} {nom.capitalize()} ?",
-            "options": OPTIONS_CONFLIT}])
+            "options": [*OPTIONS_CONFLIT, SEULEMENT_CITE]}])
         return "Le gardien demande au MJ : sa demande cite un élément sorti de l'histoire."
     try:
         _boucle_self_critique(etat, nature, cible, consigne)
@@ -270,7 +271,8 @@ def _creer(etat, arguments):
 def _avis_sans_gardien(etat, brouillon):
     """Le gardien n'a pas pu juger (réponse illisible, budget atteint) : le contrôle en code reste fait."""
     souhaits = " ".join([etat.demande, *echanges_en_texte(etat.echanges)])
-    problemes, calcul, avertissements = gardien.controle_code(etat.campagne, brouillon, souhaits, etat.demande)
+    problemes, calcul, avertissements = gardien.controle_code(etat.campagne, brouillon, souhaits,
+                                                                   retour_decide(etat.campagne, etat.demande, etat.echanges)[0])
     return {"problemes": problemes, "difficulte": calcul, "avertissements": avertissements + [
         "Cette version n'a pas été vérifiée par le gardien : relisez-la avec attention."]}
 

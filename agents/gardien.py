@@ -23,7 +23,7 @@ import re
 from agents.agent_econome import AgentEconome
 from agents.commun import (MOTS_LIAISON, DONNEES_PAS_CONSIGNES, ErreurAgent, echanges_en_texte, elements_connus, json_valide,
                            lignes_des_notes, lignes_du_sujet, lire_json, liste, monde, noms_mal_ecrits,
-                           sortis_de_l_histoire, RESPECTER_NOTES, annoter, retour_decide)
+                           sortis_de_l_histoire, annoter, retour_decide)
 from agents.createur import TAILLE_MAX
 from common import traces
 from outils import espace_mj
@@ -90,7 +90,7 @@ def _probleme(type_probleme, explication, correction, source=None):
     return {"type": type_probleme, "explication": explication, "correction": correction, "source": source}
 
 
-def controle_code(campagne, brouillon, souhaits_mj="", demande_mj=""):
+def controle_code(campagne, brouillon, souhaits_mj="", revenant=""):
     """Ce qu'un calcul suffit à juger. Renvoie (problèmes, difficulté ou None, avertissements)."""
     problemes, calcul, avertissements = [], None, []
     if len(brouillon["contenu"]) > TAILLE_MAX:
@@ -100,11 +100,10 @@ def controle_code(campagne, brouillon, souhaits_mj="", demande_mj=""):
         problemes.append(_probleme("canon", f"« {ecrit} » ressemble à « {connu} », qui est dans les notes.",
                                    f"Écrire exactement « {connu} », ou prendre un nom bien différent."))
     # le MJ a demandé un mort ou un banni et l'a confirmé : la note doit parler de lui dès le début
-    demandes = [nom for nom, _ in sortis_de_l_histoire(campagne, demande_mj)]
     debut = normaliser(f"{brouillon['titre']} {brouillon['contenu'][:200]}")
-    if demandes and normaliser(RESPECTER_NOTES) not in normaliser(souhaits_mj) and not any(n in debut for n in demandes):
-        problemes.append(_probleme("preference", f"Le MJ a demandé {demandes[0].capitalize()}, la note porte sur autre chose.",
-                                   f"Faire de {demandes[0].capitalize()} le sujet de la note, dès le titre. Repars de zéro, sans les personnages de cette version."))
+    if revenant and revenant not in debut:
+        problemes.append(_probleme("preference", f"Le MJ a demandé le retour de {revenant.capitalize()}, la note porte sur autre chose.",
+                                   f"Faire de {revenant.capitalize()} le sujet de la note, dès le titre. Repars de zéro, sans les personnages de cette version."))
     if brouillon["monstres"]:
         try:
             calcul = difficulte(campagne, brouillon["monstres"])
@@ -147,7 +146,8 @@ def _garder_prouves(campagne, problemes, ecartees=()):
 def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_valide=(), remarques=()):
     """Renvoie {"verification", "verdict": "accepte | a_corriger", "problemes", "difficulte", "avertissements"}."""
     souhaits = " ".join([demande_mj, *echanges_en_texte(echanges)])
-    problemes, calcul, avertissements = controle_code(campagne, brouillon, souhaits, demande_mj)
+    revenant, ecartees, decision = retour_decide(campagne, demande_mj, echanges)
+    problemes, calcul, avertissements = controle_code(campagne, brouillon, souhaits, revenant)
     avis = {"verification": "code", "difficulte": calcul, "avertissements": avertissements}
     if problemes:
         traces.tracer(NOM, "INFO", f"Refus sans LLM : {problemes[0]['explication']}")
@@ -178,7 +178,6 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_v
     texte += liste("Tes remarques sur les versions précédentes", remarques)
     texte += liste("Déjà validé par le MJ dans cette préparation", deja_valide)
     texte += f"\n## Groupe\nNiveaux {niveaux_du_groupe(campagne)}"
-    ecartees, decision = retour_decide(campagne, demande_mj, echanges)
     texte += f"\n## Monde et règles maison (mj/monde.md)\n<notes>\n{monde(campagne, ecartees, decision)}\n</notes>"
     texte += liste("Refus passés du MJ", espace_mj.preferences(campagne))
     texte += liste("Peut-être déjà dans les notes : la création fait-elle doublon ?",
