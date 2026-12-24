@@ -161,6 +161,9 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_v
                          max_iterations=2, max_tokens_contexte=6000, fin_valide=json_valide("problemes"))
     texte = f"Demande du MJ : {demande_mj}\n"
     texte += liste("Réponses du MJ (elles font foi)", echanges_en_texte(echanges))
+    if any(e.get("agent") == NOM and e.get("reponse") for e in echanges):
+        texte += ("\nLe MJ a tranché ci-dessus un conflit avec ses notes. Vérifie d'abord que la création fait ce qu'il a "
+                  "répondu, pour la raison qu'il donne. Sinon : problème de type preference.\n")
     texte += (f"\n## Création à juger ({brouillon['nature']})\n<creation>\n{brouillon['titre']}\n"
               f"{brouillon['contenu']}\n</creation>")
     if calcul:

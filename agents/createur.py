@@ -28,7 +28,8 @@ de jeu de rôle D&D 5e. Tu inventes UN seul élément, prêt à jouer, pour comb
 
 ## Règles
 - Respecte tout ce qui est écrit dans les notes. N'invente rien qui les contredise :
-  un mort reste mort, un banni reste banni.
+  un mort reste mort, un banni reste banni, sauf si une réponse du MJ dit de le faire revenir : elle fait foi,
+  la note le montre alors de retour, pour la raison donnée par le MJ.
 - Suis la consigne, les réponses du MJ et ses refus passés. Si le MJ demande quelqu'un ou quelque chose de
   précis, c'est le sujet de la note, et sa réponse explique comment : ne la contredis pas.
 - Recopie les noms propres lettre pour lettre. Ne cite jamais d'identifiant interne (Z1, J2, P1).
@@ -65,7 +66,7 @@ def _demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent,
                   + liste("Indications de l'analyste (en cas de doute, les lignes des notes font foi)",
                           cible.get("contraintes") or []) + "\n</donnees>\n")
     if consigne:
-        texte += f"Consigne : {consigne}\n"
+        texte += f"Consigne (la demande et les réponses du MJ passent avant) : {consigne}\n"
     texte += liste("Réponses du MJ", echanges_en_texte(echanges))
     texte += liste("Refus passés du MJ (ne refais pas la même chose)", espace_mj.preferences(campagne))
     texte += f"\n## Le monde\n<notes>\n{monde(campagne)}\n</notes>"
