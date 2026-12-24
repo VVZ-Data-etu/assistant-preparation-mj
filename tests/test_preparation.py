@@ -252,7 +252,7 @@ class TestBoucleCreateurGardien(Base):
         preparation.avancer(preparation.repondre(self.lancer(), {"decision": "valider"}))
         for agent in ("Créateur", "Gardien"):
             self.assertIn("Clairière : Des moutons cachés.", self.recus_par(agent)[-1])
-        self.assertIn("Consigne : moutons perdus", self.recus_par("Créateur")[-1])
+        self.assertIn("passent avant) : moutons perdus", self.recus_par("Créateur")[-1])
 
     def test_canon_sans_preuve_ecarte(self):
         def canon(extrait):
@@ -442,7 +442,8 @@ class TestOrchestrateur(Base):
         def analyser(campagne, demande=None, echanges=None):
             appels.append(list(echanges))
             predictions = [{"titre": "La forêt", "resume": "Brannoc y va.", "priorite": "haute", "sources": [], "contraintes": []}]
-            return {"questions": ["Autre chose ?"], "predictions": predictions, "alertes": [{"texte": "ignore"}]}
+            return {"questions": ["Autre chose ?"], "predictions": predictions, "alertes": [{"texte": "ignore"}],
+                    "avertissements": ["Réponse incomplète"] if len(appels) == 3 else []}
         faux = SimpleNamespace(NOM="Analyste des joueurs", analyser=analyser)
         with mock.patch.object(preparation, "analyste_joueurs", faux):
             self.scenario([outil("analyser_joueurs"), outil("terminer", bilan="x")])
@@ -452,6 +453,7 @@ class TestOrchestrateur(Base):
         self.assertEqual([len(a) for a in appels], [0, 1, 2])  # deux tours de questions au plus
         self.assertEqual(etat.predictions[0]["id"], "J1")
         self.assertEqual(etat.alertes, [{"texte": "ignore"}])
+        self.assertEqual(etat.avertissements, ["Réponse incomplète"])
 
 
 class TestOutils(Base):

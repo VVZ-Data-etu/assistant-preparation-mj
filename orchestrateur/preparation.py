@@ -208,6 +208,7 @@ def _analyser_joueurs(etat, _):
         return "L'analyste des joueurs pose des questions au MJ."
     etat.ajouter_predictions(resultat.get("predictions") or [])
     etat.alertes = list(resultat.get("alertes") or [])
+    etat.avertissements += resultat.get("avertissements") or []
     etat.joueurs_analyses = True
     return f"{len(etat.predictions)} pistes des joueurs trouvées."
 
