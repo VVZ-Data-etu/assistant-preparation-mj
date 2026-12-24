@@ -24,7 +24,7 @@ sys.path.insert(0, str(RACINE))  # pour importer common/, agents/, outils/
 from agents.analyste_joueurs import NOM, analyser
 from agents.reponse_json import ErreurAnalyse
 from common import traces
-from common.llm import ErreurLLM, consommation, nouvelle_demande, resume_couts
+from common.llm import ErreurLLM, consommation, nouvelle_demande
 from evaluation.mesure_predictions import mesurer_predictions
 from outils import reglages_llm
 
@@ -87,7 +87,7 @@ def main():
         resultat = discuter(args.campagne, args.demande, repondre)
     except (ErreurAnalyse, ErreurLLM) as erreur:
         traces.encadre(str(erreur), "Analyse échouée : rien n'est enregistré", "red")
-        resume_couts()
+        reglages_llm.resume_couts()
         sys.exit(1)
     resultat["consommation"] = consommation()
     afficher(resultat)
@@ -102,7 +102,7 @@ def main():
     fichier.write_text(json.dumps(resultat, ensure_ascii=False, indent=2), encoding="utf-8")
     traces.titre(f"{len(resultat['predictions'])} prédictions retenues, {len(resultat['rejetees'])} rejetées par le code")
     print(f"Résultat enregistré : {fichier.relative_to(RACINE)}")
-    resume_couts()
+    reglages_llm.resume_couts()
 
 
 if __name__ == "__main__":

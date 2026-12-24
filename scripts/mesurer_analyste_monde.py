@@ -23,7 +23,7 @@ from rich.table import Table
 
 from common import traces
 from outils import reglages_llm
-from common.llm import ErreurLLM, consommation, nouvelle_demande, resume_couts
+from common.llm import ErreurLLM, consommation, nouvelle_demande
 from evaluation.mesure_zones import mesurer
 
 COULEURS = {"trouvée": "green", "doublon": "yellow", "mineure": "white", "fausse piste": "red", "non reconnue": "red"}
@@ -100,7 +100,7 @@ def main():
     fichier.write_text(json.dumps(mesures, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Rapport enregistré : {fichier.relative_to(RACINE)}")
     if args.relancer:
-        resume_couts()
+        reglages_llm.resume_couts()
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ sys.path.insert(0, str(RACINE))
 
 from common import llm, traces
 from orchestrateur import preparation
-from outils import espace_mj
+from outils import espace_mj, reglages_llm
 
 
 def montrer(etat):
@@ -81,7 +81,7 @@ def mesures(etat, duree_totale):
     print(f"  TOTAL {etat.consommation}, {duree_totale:.0f} s attentes 429 comprises")
     print("Décisions : " + " -> ".join(d["outil"] + (" (refusée)" if d["refusee"] else "") for d in etat.decisions))
     print("Bilan :", preparation.bilan(etat))
-    llm.resume_couts()
+    reglages_llm.resume_couts()
 
 
 def main():

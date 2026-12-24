@@ -28,7 +28,7 @@ sys.path.insert(0, str(RACINE))
 from agents import analyste_joueurs
 from agents.reponse_json import ErreurAnalyse
 from common import traces
-from common.llm import ErreurLLM, consommation, nouvelle_demande, resume_couts
+from common.llm import ErreurLLM, consommation, nouvelle_demande
 from outils import campagne as module_campagne
 from outils import joueurs, reglages_llm
 from outils.campagne import normaliser
@@ -100,7 +100,7 @@ def main():
                                    "verdict": issue, "consommation": consommation(), **resultat},
                                   ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Rapport enregistré : {fichier.relative_to(RACINE)}")
-    resume_couts()
+    reglages_llm.resume_couts()
 
 
 if __name__ == "__main__":
