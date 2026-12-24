@@ -79,7 +79,7 @@ class AgentEconome(Agent):
                     traces.tracer(self.nom, "INFO", "Réponse finale mal formée : une seule nouvelle demande.")
                     messages += [{"role": "assistant", "content": texte},
                                  {"role": "user", "content": "Les outils ne sont plus disponibles. " + CONSIGNE_FIN}]
-                    texte = chat(messages, tools=None, agent=self.nom).content or ""
+                    texte = chat_avec_reessai(messages, None, self.nom).content or ""
                 traces.reponse(self.nom, texte)
                 return texte
 
