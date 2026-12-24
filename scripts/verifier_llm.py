@@ -12,7 +12,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # pour importer common/
 from common import traces
-from common.llm import MODELE, chat, resume_couts
+from common.llm import MODELE, chat
+from outils import reglages_llm
 
 traces.titre(f"Vérification de la connexion au modèle ({MODELE})")
 
@@ -22,4 +23,4 @@ messages = [
 ]
 reponse = chat(messages, agent="Test connexion")
 traces.encadre(reponse.content, "Réponse du modèle", "magenta")
-resume_couts()
+reglages_llm.resume_couts()

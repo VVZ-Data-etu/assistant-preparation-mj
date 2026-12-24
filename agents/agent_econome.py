@@ -12,6 +12,8 @@ La boucle est celle de common/agent.py (Agent.run), seule la condition « dernie
 
 import json
 
+import openai
+
 from common import traces
 from common.agent import Agent
 from common.llm import ErreurLLM, chat, message_assistant, message_outil
@@ -29,12 +31,20 @@ def chat_avec_reessai(messages, tools, agent):
     simplement l'appel, jusqu'à 3 fois, au lieu d'arrêter toute l'analyse."""
     for essai in range(ESSAIS_APPEL_OUTIL_REFUSE):
         try:
-            return chat(messages, tools=tools, agent=agent)
+            try:
+                return chat(messages, tools=tools, agent=agent)
+            except openai.APIStatusError as erreur:  # 413, 5xx... que le kit ne traduit pas
+                raise ErreurLLM(f"Erreur {erreur.status_code} du fournisseur : {erreur.message}",
+                                code=str(erreur.status_code)) from None
         except ErreurLLM as erreur:
-            refus_outil = erreur.code == "400" and "tool call validation failed" in str(erreur)
+            refus_outil = erreur.code == "400" and any(
+                m in str(erreur) for m in ("tool call validation failed", "model called a tool"))
             if not refus_outil or essai == ESSAIS_APPEL_OUTIL_REFUSE - 1:
                 raise
             traces.tracer(agent, "INFO", "Appel d'outil invalide refusé par Groq (erreur 400) : nouvel essai.")
+            # refaire la même requête redonne souvent la même erreur : on rappelle les outils permis
+            noms = ", ".join(o["function"]["name"] for o in tools or []) or "aucun, réponds directement"
+            messages = [*messages, {"role": "user", "content": f"Outils permis maintenant : {noms}."}]
 
 
 def estimer_tokens(messages):
@@ -73,7 +83,7 @@ class AgentEconome(Agent):
                     traces.tracer(self.nom, "INFO", "Réponse finale mal formée : une seule nouvelle demande.")
                     messages += [{"role": "assistant", "content": texte},
                                  {"role": "user", "content": "Les outils ne sont plus disponibles. " + CONSIGNE_FIN}]
-                    texte = chat(messages, tools=None, agent=self.nom).content or ""
+                    texte = chat_avec_reessai(messages, None, self.nom).content or ""
                 traces.reponse(self.nom, texte)
                 return texte
 

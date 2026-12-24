@@ -21,7 +21,7 @@ sys.path.insert(0, str(RACINE))  # pour importer common/, agents/, outils/
 from agents.analyste_monde import NOM, ErreurAnalyse, analyser
 from common import traces
 from outils import reglages_llm
-from common.llm import ErreurLLM, consommation, nouvelle_demande, resume_couts
+from common.llm import ErreurLLM, consommation, nouvelle_demande
 
 ICONES = {"haute": "!!!", "moyenne": "!! ", "basse": "!  "}
 
@@ -47,6 +47,13 @@ def afficher(resultat):
             lignes.append(f"Question au MJ : {zone['question_mj']}")
         icone = ICONES.get(zone.get("priorite"), "   ")
         traces.encadre("\n".join(lignes), f"{icone} {zone.get('titre')}", "cyan")
+    if resultat.get("lectures_coupees"):
+        traces.encadre("L'agent n'a pas tout lu (limite de taille) : " + ", ".join(resultat["lectures_coupees"])
+                       + "\nUne note coupée peut être prise à tort pour une fiche manquante.",
+                       "Attention : lecture coupée", "red")
+    if resultat.get("noms_non_retenus"):
+        traces.encadre("\n".join(resultat["noms_non_retenus"]),
+                       "Noms sans fiche écartés par l'agent (à juger par le MJ)", "yellow")
     for rejet in resultat["rejetees"]:
         traces.encadre("\n".join(rejet["problemes"]), f"Rejetée par le code : {rejet['zone'].get('titre')}", "red")
 
@@ -64,14 +71,14 @@ def main():
         resultat = analyser(args.campagne, args.demande)
     except (ErreurAnalyse, ErreurLLM) as erreur:
         traces.encadre(str(erreur), "Analyse échouée : rien n'est enregistré", "red")
-        resume_couts()
+        reglages_llm.resume_couts()
         sys.exit(1)
     resultat["consommation"] = consommation()
     afficher(resultat)
     fichier = enregistrer(resultat)
     traces.titre(f"{len(resultat['zones'])} zones retenues, {len(resultat['rejetees'])} rejetées par le code")
     print(f"Résultat enregistré : {fichier.relative_to(RACINE)}")
-    resume_couts()
+    reglages_llm.resume_couts()
 
 
 if __name__ == "__main__":
