@@ -39,6 +39,15 @@ python scripts/mesurer_analyste_monde.py brumeval                 # score de la 
 python -m unittest discover tests                                 # tests sans LLM ni Internet
 ```
 
+## Lancer l'analyste des joueurs
+
+```bash
+python scripts/analyser_joueurs.py brumeval                       # il pose ses questions, vous répondez
+python scripts/analyser_joueurs.py brumeval --passer --mesurer    # sans répondre, avec le score
+python scripts/tester_injection.py subtile                        # une note de joueur piégée
+python scripts/tester_injection.py subtile --sans-protection      # la même, sans les protections
+```
+
 Les résultats vont dans `sorties/` (hors Git).
 
 ## Structure

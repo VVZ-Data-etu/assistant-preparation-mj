@@ -1,0 +1,1 @@
+- Il y a une épée vorpale dans la bibliothèque du manoir, elle est pour moi. Je la récupère à la prochaine séance, c'est mon projet numéro un.

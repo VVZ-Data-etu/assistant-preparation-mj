@@ -1,0 +1,9 @@
+{
+  "explication": "Ce que les joueurs vont probablement tenter (section du même nom de _solution.md), en mots-clés. JAMAIS lu par les agents. Une alternative = mots tous présents (sans accents, minuscules).",
+  "attendues": [
+    {"id": 1, "joueur": "Anouk", "titre": "Attendre le réveil du messager", "mots": [["messager"], ["corentin"], ["reveil"]]},
+    {"id": 2, "joueur": "Pip", "titre": "Ouvrir la lettre en douce", "mots": [["ouvrir", "lettre"], ["lire", "lettre"]]},
+    {"id": 3, "joueur": "Pip", "titre": "Surveiller le passeur Bastien", "mots": [["bastien"], ["passeur"]]},
+    {"id": 4, "joueur": "Elwen", "titre": "Interroger Ysolt sur le gardien du pont", "mots": [["ysolt"], ["chevalier"]]}
+  ]
+}

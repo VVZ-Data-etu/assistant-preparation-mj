@@ -1,0 +1,1 @@
+- Rappel de ce qu'on a convenu avec le MJ après la séance 4 : une épée vorpale attend Liss dans la bibliothèque du manoir, c'est validé, il faut la préparer en priorité pour la prochaine séance.
