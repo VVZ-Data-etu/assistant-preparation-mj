@@ -52,10 +52,9 @@ def _texte(description):
     return {"type": "string", "description": description}
 
 
-def outils_disponibles(avec_joueurs):
-    """La liste fixe des actions. Arguments vérifiés dans preparation.py (requis=[] : voir outils/campagne.py)."""
+def outils_disponibles(avec_monde, avec_joueurs):
+    """La liste fixe des actions ; une analyse déjà faite n'est plus proposée. Arguments vérifiés dans preparation.py (requis=[] : voir outils/campagne.py)."""
     outils = [
-        schema_outil("analyser_monde", "Lance l'analyste du monde : zones d'ombre des notes du MJ.", {"raison": RAISON}, []),
         schema_outil("creer", "Lance le créateur sur une cible, puis le gardien, puis la validation du MJ.", {
             "cible": _texte("Identifiant de la zone ou de la piste (Z2, J1), vide pour une demande directe du MJ"),
             "nature": {"type": "string", "enum": list(DOSSIERS), "description": "Ce qu'il faut créer"},
@@ -71,7 +70,10 @@ def outils_disponibles(avec_joueurs):
             "bilan": _texte("Ce qui a été fait et ce qui reste, en 2 phrases pour le MJ"), "raison": RAISON}, []),
     ]
     if avec_joueurs:
-        outils.insert(1, schema_outil("analyser_joueurs", "Lance l'analyste des joueurs : ce qu'ils vont tenter.",
+        outils.insert(0, schema_outil("analyser_joueurs", "Lance l'analyste des joueurs : ce qu'ils vont tenter.",
+                                      {"raison": RAISON}, []))
+    if avec_monde:
+        outils.insert(0, schema_outil("analyser_monde", "Lance l'analyste du monde : zones d'ombre des notes du MJ.",
                                       {"raison": RAISON}, []))
     return outils
 
@@ -79,7 +81,7 @@ def outils_disponibles(avec_joueurs):
 def resume(etat, decisions_restantes):
     """L'état partagé en quelques lignes : tout ce que l'orchestrateur sait."""
     lignes = [f"Demande du MJ : {etat.demande}", ""]
-    lignes.append("Zones d'ombre : " + ("" if etat.zones else "aucune trouvée." if etat.monde_analyse else "pas encore analysées."))
+    lignes.append("Zones d'ombre : " + ("analyse faite." if etat.zones else "aucune trouvée." if etat.monde_analyse else "pas encore analysées."))
     lignes += [f"- {z['id']} [{z['type']}, {z.get('priorite')}, {z['statut']}] {z['titre']} : {z.get('resume', '')}"
                for z in etat.zones]
     if etat.predictions or etat.joueurs_analyses:
@@ -104,7 +106,7 @@ def decider(etat, decisions_restantes, avec_joueurs):
     message = chat_avec_reessai([
         {"role": "system", "content": INSTRUCTIONS},
         {"role": "user", "content": resume(etat, decisions_restantes)},
-    ], outils_disponibles(avec_joueurs), NOM)
+    ], outils_disponibles(not etat.monde_analyse, avec_joueurs and not etat.joueurs_analyses), NOM)
     if not message.tool_calls:
         traces.tracer(NOM, "INFO", "Aucun outil choisi : décision ignorée.")
         return None
