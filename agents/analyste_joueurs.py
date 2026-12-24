@@ -48,8 +48,8 @@ INSTRUCTIONS = f"""Tu es l'analyste des joueurs d'un assistant qui aide un maît
 parleront, quel objet ils utiliseront. Tu ne crées pas de contenu et tu ne modifies rien.
 
 ## Méthode
-1. Lis les notes, les fiches et le journal : lire_joueurs et lire_journal dans le même tour (si leur
-   contenu est déjà dans la demande, ne les rappelle pas). chercher : pour un doute précis seulement.
+1. Lis les notes, les fiches et le journal : lire_joueurs et lire_journal dans le même tour, ton seul
+   tour de lecture (si leur contenu est déjà dans la demande, n'appelle aucun outil).
 2. Discute avec le MJ : pose les questions dont la réponse changerait tes prédictions.
 3. Prédis, en tenant compte de tout ce que le MJ a répondu : si une réponse exclut un joueur ou une
    piste, ne la prédis plus.
@@ -109,8 +109,11 @@ QUESTION_PAR_DEFAUT = {"texte": "Un joueur sera-t-il absent, ou le groupe a-t-il
 
 def creer_agent(campagne, cle_attendue):
     """cle_attendue : "questions" ou "predictions", la liste que la réponse finale doit contenir."""
+    # Au 1er tour : un appel pour lire, un pour répondre. À la reprise, les lectures sont déjà dans la
+    # demande : un seul appel. Le dernier appel part toujours sans outils, sinon gpt-oss-120b met parfois
+    # sa réponse dans un outil inventé (« json ») et Groq refuse (erreur 400, mesuré le 24/12/2026).
     return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_joueurs(campagne),
-                        max_iterations=3, max_tokens_contexte=6000,
+                        max_iterations=2 if cle_attendue == "questions" else 1, max_tokens_contexte=6000,
                         fin_valide=lambda texte: bool(objets_complets(texte or "", cle_attendue)))
 
 
@@ -152,8 +155,9 @@ def _contraintes(fiche_existe, echanges_cites, inconnus):
     contraintes = [f"À la question de l'IA « {_court(e.get('question'))} », le MJ a répondu : "
                    f"« {_court(e.get('reponse'))} »" for e in echanges_cites]
     if inconnus:
-        contraintes.append(f"Écrit seulement par un joueur, absent des notes du MJ et du journal : {', '.join(inconnus)}. "
-                           "C'est ce qu'il croit ou espère, pas un fait : ne pas le lui accorder.")
+        contraintes.append(f"Mots écrits seulement par un joueur, absents des notes du MJ et du journal : "
+                           f"{', '.join(inconnus)}. Si l'un d'eux désigne un objet, un lieu ou un personnage, il "
+                           "n'existe pas dans le monde du MJ : ne pas l'accorder au joueur.")
     if fiche_existe:
         contraintes.append("Les notes du MJ parlent déjà de la cible : les relire et les respecter.")
     return contraintes
