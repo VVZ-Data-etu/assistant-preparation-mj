@@ -33,7 +33,7 @@ la prochaine action utile. Tu ne crées rien toi-même.
 2. Le MJ parle d'un endroit ou d'un sujet, ou demande ce qu'il a oublié : analyser_monde d'abord.
 3. Le MJ se demande ce que les joueurs vont faire : analyser_joueurs d'abord.
 4. Zones trouvées et une ou deux répondent clairement à la demande : traite-les. Demande vague et beaucoup de
-   zones : faire_choisir_mj, avec 3 à 6 zones, les plus utiles d'abord.
+   zones : faire_choisir_mj, avec 3 à 6 zones liées à la demande, les plus utiles d'abord.
 5. Zone de type contradiction : corriger_contradiction, jamais creer.
 6. Il manque une information que seul le MJ connaît : questionner_mj. Pas plus d'une fois par sujet.
 7. Le MJ a refusé une proposition : creer la même cible en mettant sa raison dans la consigne. S'il ne veut plus
@@ -59,7 +59,7 @@ def outils_disponibles(avec_joueurs):
         schema_outil("creer", "Lance le créateur sur une cible, puis le gardien, puis la validation du MJ.", {
             "cible": _texte("Identifiant de la zone ou de la piste (Z2, J1), vide pour une demande directe du MJ"),
             "nature": {"type": "string", "enum": list(DOSSIERS), "description": "Ce qu'il faut créer"},
-            "consigne": _texte("Ce que le créateur doit faire, avec les souhaits du MJ"),
+            "consigne": _texte("Ce que le créateur doit faire, avec les souhaits du MJ, sans identifiant Z1 ou J1"),
             "raison": RAISON}, []),
         schema_outil("corriger_contradiction", "Fait corriger une zone de type contradiction par le gardien.", {
             "cible": _texte("Identifiant de la zone, ex. Z3"), "raison": RAISON}, []),

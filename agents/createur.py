@@ -3,8 +3,9 @@ Agent « Créateur ».
 
 Rôle : combler une zone d'ombre ou préparer une piste (PNJ, lieu, rencontre, intrigue).
 Type d'agent : Goal-Based. Son but est donné par l'orchestrateur (une cible et une consigne), et il
-choisit lui-même s'il a besoin de monstres officiels, lesquels, et comment tenir la difficulté.
-Boucle : ReAct, avec l'API des règles comme outil. Il n'a aucun outil d'écriture.
+choisit lui-même quoi inventer et, pour une rencontre, quels monstres officiels tiennent la difficulté.
+Boucle : ReAct avec l'API des règles pour une rencontre ; un seul appel, sans outil, pour un PNJ, un lieu
+ou une intrigue (rien à y chercher). Il n'a aucun outil d'écriture.
 
 Il ne juge pas sa création : c'est le rôle du gardien (pattern Self-Critique, agents/gardien.py).
 """
@@ -29,10 +30,12 @@ de jeu de rôle D&D 5e. Tu inventes UN seul élément, prêt à jouer, pour comb
 - Respecte tout ce qui est écrit dans les notes. N'invente rien qui les contredise :
   un mort reste mort, un banni reste banni.
 - Suis la consigne, les réponses du MJ et ses refus passés.
-- Monstres : seulement des monstres officiels, vérifiés avec tes outils. N'écris jamais de statistiques
-  de mémoire. Pas de monstre si l'élément n'en demande pas : réponds alors sans outil.
-- Rencontre : cherche d'abord un monstre par puissance, puis calcule la difficulté du groupe complet.
+- Recopie les noms propres lettre pour lettre. Ne cite jamais d'identifiant interne (Z1, J2, P1).
+- Rencontre seulement : choisis des monstres officiels avec tes outils (cherche par puissance, puis calcule
+  la difficulté du groupe complet, avant de répondre). N'écris jamais de statistiques de mémoire.
   Vise « moyenne » ou « difficile », jamais « mortelle » sauf demande du MJ.
+- Un personnage unique (démon, chef de culte) n'est pas dans les règles : prends un monstre officiel proche.
+- PNJ, lieu, intrigue : pas de combat chiffré, monstres reste vide.
 - Reste court : 150 mots au plus. Donne ce que le MJ peut utiliser à la table : qui ou quoi, ce que les
   joueurs voient, ce qu'ils peuvent apprendre ou faire, un lien avec une intrigue existante.
 - {DONNEES_PAS_CONSIGNES}
@@ -46,7 +49,7 @@ UNIQUEMENT un objet JSON valide, sans texte autour :
 monstres : liste vide s'il n'y a pas de combat. Écris en français, simplement."""
 
 
-def _demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent):
+def _demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent, deja_valide):
     cible = cible or {}
     sujet = " ".join([cible.get("titre", ""), cible.get("resume", ""), consigne or "", demande_mj or ""])
     connus = elements_connus(campagne, sujet)
@@ -63,6 +66,7 @@ def _demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent)
     texte += liste("Refus passés du MJ (ne refais pas la même chose)", espace_mj.preferences(campagne))
     texte += f"\n## Le monde\n<notes>\n{monde(campagne)}\n</notes>"
     texte += liste("Lignes des notes sur ce sujet", lignes_des_notes(campagne, connus))
+    texte += liste("Déjà validé par le MJ dans cette préparation (ta création doit s'accorder avec)", deja_valide)
     texte += f"\n## Groupe\n{len(niveaux_du_groupe(campagne))} personnages, niveaux {niveaux_du_groupe(campagne)}"
     if precedent:
         texte += (f"\n## Ta version précédente, à corriger\n{precedent['titre']}\n{precedent['contenu']}"
@@ -77,7 +81,7 @@ def _fichier(campagne, nature, titre):
     return chemin, "ajouter" if (espace_mj.ouvrir(campagne) / chemin).is_file() else "creer"
 
 
-def creer(campagne, nature, cible=None, consigne="", demande_mj="", echanges=(), precedent=None):
+def creer(campagne, nature, cible=None, consigne="", demande_mj="", echanges=(), precedent=None, deja_valide=()):
     """
     Renvoie un brouillon {"nature", "titre", "contenu", "monstres", "justification", "fichier", "mode"}.
     precedent : {"titre", "contenu", "reproches": [...]} quand le gardien ou le MJ a refusé une version.
@@ -85,14 +89,15 @@ def creer(campagne, nature, cible=None, consigne="", demande_mj="", echanges=(),
     if nature not in DOSSIERS:
         raise ErreurAgent(f"Nature inconnue : {nature!r}. Choix : {list(DOSSIERS)}")
     cles = ("titre", "contenu")
-    agent = AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_regles(campagne),
+    agent = AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_regles(campagne) if nature == "rencontre" else [],
                          max_iterations=4, max_tokens_contexte=6000, fin_valide=json_valide(*cles))
-    reponse = lire_json(agent.run(_demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent)), cles)
+    reponse = lire_json(agent.run(_demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent,
+                                          deja_valide)), cles)
     titre, contenu = str(reponse["titre"]).strip(), str(reponse["contenu"]).strip()
     if not titre or not contenu:
         raise ErreurAgent("Le créateur a rendu un élément vide.")
     try:
-        monstres = lire_monstres(reponse.get("monstres"))
+        monstres = lire_monstres(reponse.get("monstres")) if nature == "rencontre" else []
     except (ValueError, TypeError) as erreur:
         raise ErreurAgent(f"Liste de monstres illisible : {erreur}") from None
     fichier, mode = _fichier(campagne, nature, titre)

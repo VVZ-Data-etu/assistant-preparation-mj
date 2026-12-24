@@ -184,6 +184,45 @@ class TestBoucleCreateurGardien(Base):
         self.assertEqual([e["verification"] for e in essais], ["code", "legere"])
         self.assertEqual(len(self.recus_par("Gardien")), 1)
 
+    def test_difficulte_mortelle_refusee_sans_llm_sauf_demande(self):
+        def mortelle():
+            return creation(monstres=[{"index": "tarrasque", "nombre": 1}])
+        self.scenario([outil("creer", nature="rencontre")], [mortelle(), creation(monstres=[{"index": "wolf", "nombre": 3}])], [OK])
+        proposition = self.lancer().propositions[0]
+        self.assertEqual([e["verification"] for e in proposition["essais"]], ["code", "legere"])
+        self.assertEqual(proposition["difficulte"]["difficulte"], "facile")
+        self.scenario([outil("creer", nature="rencontre")], [mortelle()], [OK])
+        self.assertEqual(len(self.lancer("un combat mortel").propositions[0]["essais"]), 1)
+
+    def test_nom_mal_ecrit_refuse_sans_llm(self):
+        self.scenario([outil("creer", nature="lieu")], [creation("Les loups de la Brumesève"), creation("Les loups de Brunesève")], [OK])
+        essais = self.lancer().propositions[0]["essais"]
+        self.assertEqual([e["verification"] for e in essais], ["code", "complete"])
+        self.assertIn("« Brunesève »", essais[0]["problemes"][0]["explication"])
+
+    def test_demande_contraire_aux_notes_demande_au_mj(self):
+        conflit = texte({"problemes": [{"type": "canon", "explication": "Vashkar est banni.", "correction": "Expliquer.",
+                                        "vient_de_la_demande": True,
+                                        "source": {"fichier": "journal/seance_02.md", "extrait": "Vashkar est banni."}}]})
+        self.scenario([outil("creer", nature="intrigue")], [creation(contenu="Vashkar revient."), creation(contenu="Vashkar, rappelé.")],
+                      [conflit, OK])
+        etat = self.lancer("fais revenir Vashkar")
+        self.assertEqual((etat.attente["type"], etat.attente["agent"]), ("question", "Gardien"))
+        etat = preparation.charger("brumeval", etat.id)
+        etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["le culte a trouvé la clé"]}))
+        self.assertEqual((etat.attente["type"], len(etat.decisions)), ("validation", 1))
+        self.assertIn("le culte a trouvé la clé", self.recus_par("Créateur")[-1])
+        self.assertIn("le culte a trouvé la clé", self.recus_par("Gardien")[-1])
+        self.assertIn("Tes remarques sur les versions précédentes", self.recus_par("Gardien")[-1])
+
+    def test_les_creations_s_accordent_avec_ce_qui_est_valide(self):
+        self.scenario([outil("creer", nature="lieu"), outil("creer", nature="intrigue", consigne="moutons (Z4) perdus")],
+                      [creation("Clairière", "Des moutons cachés."), creation("Vol")], [OK, OK])
+        preparation.avancer(preparation.repondre(self.lancer(), {"decision": "valider"}))
+        for agent in ("Créateur", "Gardien"):
+            self.assertIn("Clairière : Des moutons cachés.", self.recus_par(agent)[-1])
+        self.assertIn("Consigne : moutons perdus", self.recus_par("Créateur")[-1])
+
     def test_canon_sans_preuve_ecarte(self):
         def canon(extrait):
             return texte({"problemes": [{"type": "canon", "explication": "Vashkar est banni.", "correction": "Retirer.",

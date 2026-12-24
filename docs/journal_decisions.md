@@ -82,8 +82,9 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Décision** : le créateur et le gardien forment une boucle Self-Critique en code (`_creer` dans `preparation.py`) : 3 essais au plus, puis la proposition part au MJ avec les problèmes restants. L'orchestrateur n'est pas consulté entre les deux.
 - **Écarté** : laisser l'orchestrateur appeler le gardien. Il pourrait l'oublier, et cela ajouterait jusqu'à 6 décisions payées pour une étape qui est toujours obligatoire.
 - **Pourquoi** : s'il n'y a rien à décider, il ne faut pas de LLM. L'offre gratuite de Groq est aussi limitée en requêtes par jour.
-- **Vérification en trois niveaux, choisie par le code** : refus sans LLM (monstre inexistant, note trop longue), légère (rien de connu n'est cité), complète (un élément des notes est cité, ou la cible est une zone d'ombre). Dans le doute, le code choisit complète.
+- **Vérification en trois niveaux, choisie par le code** : refus sans LLM (monstre inexistant, difficulté mortelle non demandée, nom mal recopié, note trop longue), légère (rien de connu n'est cité), complète (un élément des notes est cité, ou la cible est une zone d'ombre). Dans le doute, le code choisit complète.
 - **Preuve exigée** : un problème de canon doit citer un extrait exact des notes, vérifié en code. Sans preuve, il est écarté.
+- **Corrigé après les premiers essais réels** : sur « fais revenir Vashkar » (banni en séance 2), le gardien demandait à l'essai 2 le contraire de l'essai 1. Il relit maintenant ses remarques précédentes, et un conflit entre la demande du MJ et ses notes lui est posé en question au lieu d'user les 3 essais. Le créateur n'a l'API des règles que pour une rencontre : une création simple passe de 4 appels à 1.
 - **Limite connue** : si le gardien ne voit pas un problème, le code ne le voit pas non plus. Le MJ reste le dernier contrôle.
 - **Question gênante** : « Pourquoi un deuxième agent au lieu d'une relecture par le créateur ? » → Les deux ont des consignes et des sources différentes : le créateur a l'API des règles, le gardien relit les notes et le journal. Un seul agent défendrait sa propre idée.
 

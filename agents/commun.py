@@ -1,5 +1,6 @@
 """Aides partagées par le créateur et le gardien : lire leur réponse JSON, préparer leur contexte."""
 
+import difflib
 import json
 import re
 
@@ -68,6 +69,22 @@ def elements_connus(campagne, texte):
         if (nom_propre or cle in fonctions or cle in fiches) and cle not in trouves:
             trouves.append(cle)
     return trouves
+
+
+def noms_mal_ecrits(campagne, texte):
+    """Noms propres absents des notes mais presque identiques à un nom connu : [(« Brumesève », « Brunesève »)]."""
+    tout = "\n".join(t for _, t in _textes(campagne))
+    mots_notes = {lecture.normaliser(m) for m in re.findall(r"[\wÀ-ÿ-]+", tout)}
+    minuscules = {lecture.normaliser(m) for m in re.findall(r"\b[a-zà-öø-ÿ][\wÀ-ÿ-]+", tout)}
+    noms = {lecture.normaliser(n): n for n in re.findall(lecture._MOT_NOM, tout)}
+    noms = {cle: n for cle, n in noms.items() if len(cle) >= 6 and cle not in minuscules and cle not in lecture.MOTS_COMMUNS}
+    trouves = {}
+    for mot in re.findall(lecture._MOT_NOM, texte):
+        cle = lecture.normaliser(mot)
+        proche = difflib.get_close_matches(cle, noms, n=1, cutoff=0.85) if len(cle) >= 6 and cle not in mots_notes else []
+        if proche:
+            trouves[mot] = noms[proche[0]]
+    return list(trouves.items())
 
 
 def lignes_des_notes(campagne, mots, maximum=24):

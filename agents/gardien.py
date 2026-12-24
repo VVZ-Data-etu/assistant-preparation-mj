@@ -9,7 +9,8 @@ Type d'agent : Model-Based avec mémoire des préférences du MJ (il relit ses r
 modifie pas son modèle, ce n'est donc pas un agent « Learning », voir journal D5).
 
 Trois niveaux de vérification, choisis par le code :
-- code     : monstre inexistant ou note trop longue -> refus immédiat, sans appel au LLM ;
+- code     : monstre inexistant, difficulté mortelle non demandée, nom mal recopié, note trop longue
+             -> refus immédiat, sans appel au LLM ;
 - legere   : la création ne cite rien de connu -> règles et préférences seulement, sans lire les notes ;
 - complete : elle cite un élément des notes -> le gardien relit lui-même les notes et le journal.
 
@@ -19,11 +20,11 @@ il est écarté (comme les zones de l'analyste du monde, journal D7).
 
 from agents.agent_econome import AgentEconome
 from agents.commun import (DONNEES_PAS_CONSIGNES, ErreurAgent, echanges_en_texte, elements_connus, json_valide,
-                           lignes_des_notes, lire_json, liste, monde)
+                           lignes_des_notes, lire_json, liste, monde, noms_mal_ecrits)
 from agents.createur import TAILLE_MAX
 from common import traces
 from outils import espace_mj
-from outils.campagne import _lire, autorise, citation_trouvee, fichiers_autorises, outils_analyste_monde
+from outils.campagne import _lire, autorise, normaliser, citation_trouvee, fichiers_autorises, outils_analyste_monde
 from outils.regles import Introuvable, ReglesIndisponibles, difficulte, niveaux_du_groupe
 
 NOM = "Gardien"
@@ -35,17 +36,26 @@ Tu juges une création AVANT que le MJ la voie. Tu ne la réécris pas : tu dis 
 ## Ce que tu vérifies
 - canon : contredit-elle un fait écrit dans les notes du MJ, le journal ou les fiches ? (un mort ou un
   banni qui revient, un lieu déplacé, un secret révélé trop tôt, un PNJ qui agit contre sa fiche)
-- regles : contredit-elle les règles maison ? La difficulté calculée est-elle « mortelle » alors que le MJ
-  ne l'a pas demandé ? Les règles maison passent avant les règles officielles.
+- regles : contredit-elle les règles maison ? Elles passent avant les règles officielles. La difficulté du
+  combat est déjà contrôlée par le code.
 - preference : refait-elle ce que le MJ a déjà refusé ?
 
 ## Ce que tu ne signales PAS
 - Un détail nouveau que les notes ne contredisent pas : inventer est le but.
 - Une question de goût ou de style. Ne signale que ce qui doit absolument être corrigé.
 
+## Quand le problème vient de la demande du MJ
+Si le MJ demande lui-même quelque chose que ses notes contredisent (faire revenir un mort ou un banni sans
+dire comment), mets vient_de_la_demande à true : la question lui sera posée. Les réponses du MJ font foi :
+ce qu'il a confirmé n'est plus un problème, même si les notes disent autre chose.
+
+## Si on te montre tes remarques précédentes
+Vérifie qu'elles sont corrigées. Ne demande jamais le contraire de ce que tu as demandé, et n'ajoute un
+nouveau problème que s'il est apparu dans cette version.
+
 ## Méthode
-Lis les lignes des notes fournies. Si un doute reste sur un élément cité, vérifie avec chercher ou
-lire_fichier (2 appels au plus), puis réponds.
+Les lignes des notes sur les éléments cités te sont données : réponds directement si elles suffisent. Sinon,
+fais toutes tes vérifications en un seul tour (chercher, lire_fichier), puis réponds.
 {DONNEES_PAS_CONSIGNES}
 
 ## Réponse finale
@@ -53,6 +63,7 @@ UNIQUEMENT un objet JSON valide, sans texte autour :
 {{"problemes": [{{"type": "canon | regles | preference",
   "explication": "ce qui bloque, 25 mots au plus",
   "correction": "ce qu'il faut changer, 20 mots au plus",
+  "vient_de_la_demande": false,
   "source": {{"fichier": "chemin exact", "extrait": "copie EXACTE de 12 mots au plus"}}}}]}}
 Liste vide si rien ne bloque. source est obligatoire pour un problème de canon (vérifiée automatiquement),
 null sinon."""
@@ -71,15 +82,22 @@ def _probleme(type_probleme, explication, correction, source=None):
     return {"type": type_probleme, "explication": explication, "correction": correction, "source": source}
 
 
-def _controle_code(campagne, brouillon):
+def controle_code(campagne, brouillon, souhaits_mj=""):
     """Ce qu'un calcul suffit à juger. Renvoie (problèmes, difficulté ou None, avertissements)."""
     problemes, calcul, avertissements = [], None, []
     if len(brouillon["contenu"]) > TAILLE_MAX:
         problemes.append(_probleme("regles", f"Note trop longue ({len(brouillon['contenu'])} caractères).",
                                    f"Raccourcir à {TAILLE_MAX} caractères au plus."))
+    for ecrit, connu in noms_mal_ecrits(campagne, f"{brouillon['titre']} {brouillon['contenu']}"):
+        problemes.append(_probleme("canon", f"« {ecrit} » ressemble à « {connu} », qui est dans les notes.",
+                                   f"Écrire exactement « {connu} », ou prendre un nom bien différent."))
     if brouillon["monstres"]:
         try:
             calcul = difficulte(campagne, brouillon["monstres"])
+            if calcul["difficulte"] == "mortelle" and "mortel" not in normaliser(souhaits_mj):
+                problemes.append(_probleme(
+                    "regles", f"Difficulté mortelle (XP ajusté {calcul['xp_ajuste']}), non demandée par le MJ.",
+                    f"Moins de monstres ou plus faibles : XP ajusté sous {calcul['seuils']['mortelle']}."))
         except Introuvable as erreur:
             problemes.append(_probleme("regles", f"Ce monstre n'existe pas dans les règles : {erreur}.",
                                        "Choisir un monstre donné par monstres_par_puissance."))
@@ -99,14 +117,16 @@ def _garder_prouves(campagne, problemes):
         if p["type"] == "canon" and not prouve:
             traces.tracer(NOM, "INFO", f"Problème écarté par le code, extrait introuvable : {p['explication']}")
             continue
-        gardes.append(_probleme(p["type"], str(p["explication"]), str(p.get("correction") or ""),
-                                source if prouve else None))
+        gardes.append({**_probleme(p["type"], str(p["explication"]), str(p.get("correction") or ""),
+                                   source if prouve else None),
+                       "vient_de_la_demande": p.get("vient_de_la_demande") is True})
     return gardes
 
 
-def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=()):
+def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_valide=(), remarques=()):
     """Renvoie {"verification", "verdict": "accepte | a_corriger", "problemes", "difficulte", "avertissements"}."""
-    problemes, calcul, avertissements = _controle_code(campagne, brouillon)
+    souhaits = " ".join([demande_mj, *echanges_en_texte(echanges)])
+    problemes, calcul, avertissements = controle_code(campagne, brouillon, souhaits)
     avis = {"verification": "code", "difficulte": calcul, "avertissements": avertissements}
     if problemes:
         traces.tracer(NOM, "INFO", f"Refus sans LLM : {problemes[0]['explication']}")
@@ -121,7 +141,7 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=()):
 
     outils = [o for o in outils_analyste_monde(campagne) if o[1]["function"]["name"] in ("chercher", "lire_fichier")]
     agent = AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils if complete else [],
-                         max_iterations=3, max_tokens_contexte=6000, fin_valide=json_valide("problemes"))
+                         max_iterations=2, max_tokens_contexte=6000, fin_valide=json_valide("problemes"))
     texte = f"Demande du MJ : {demande_mj}\n"
     texte += liste("Réponses du MJ (elles font foi)", echanges_en_texte(echanges))
     texte += (f"\n## Création à juger ({brouillon['nature']})\n<creation>\n{brouillon['titre']}\n"
@@ -129,6 +149,8 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=()):
     if calcul:
         texte += (f"\n## Difficulté calculée par le code\n{calcul['difficulte']} "
                   f"(XP ajusté {calcul['xp_ajuste']}, seuils {calcul['seuils']})")
+    texte += liste("Tes remarques sur les versions précédentes", remarques)
+    texte += liste("Déjà validé par le MJ dans cette préparation", deja_valide)
     texte += f"\n## Groupe\nNiveaux {niveaux_du_groupe(campagne)}"
     texte += f"\n## Monde et règles maison (mj/monde.md)\n<notes>\n{monde(campagne)}\n</notes>"
     texte += liste("Refus passés du MJ", espace_mj.preferences(campagne))
