@@ -87,6 +87,12 @@ class TestOutils(unittest.TestCase):
         self.assertTrue(citation_trouvee("brumeval", "joueurs/brannoc_fiche.json",
                                          "objectif : retrouver la trace de son frère disparu"))
 
+    def test_citation_trop_courte_refusee(self):
+        self.assertFalse(citation_trouvee("brumeval", "journal/seance_03.md", "e"))
+        self.assertFalse(citation_trouvee("brumeval", "journal/seance_03.md", "le ... de"))
+        self.assertFalse(citation_trouvee("brumeval", "journal/seance_03.md", "dans le"))
+        self.assertTrue(citation_trouvee("brumeval", "mj/intrigues/lanterne_grise.md", "3. ???"))
+
     def test_noms_sans_fiche(self):
         noms = detecter_noms_sans_fiche("brumeval")["candidats"]
         for attendu in ["Maëlle", "Tomas", "Garet", "Brunesève"]:
@@ -156,6 +162,36 @@ class TestAnalyste(unittest.TestCase):
             return r
         with mock.patch("agents.agent_econome.chat", modele):
             self.assertEqual(len(analyste_monde.analyser("brumeval")["zones"]), 3)
+
+    def test_zones_mal_formees_rejetees_sans_planter(self):
+        bonne = {"fichier": "journal/seance_03.md", "extrait": "le baron est mort l'hiver dernier"}
+        cas = [
+            {"type": ["pnj_fantome"], "titre": "t", "resume": "r", "priorite": "haute", "sources": [bonne]},
+            {"type": "pnj_fantome", "titre": "t", "resume": "r", "priorite": "haute",
+             "sources": [{"fichier": 3, "extrait": 4}]},
+            {"type": "pnj_fantome", "titre": "t", "resume": "r", "priorite": "urgente", "sources": [bonne]},
+            {"type": "contradiction", "titre": "t", "resume": "r", "priorite": "haute", "sources": [bonne, dict(bonne)]},
+            {"type": "pnj_fantome", "titre": "t", "resume": "r", "priorite": "haute", "sources": "pas une liste"},
+        ]
+        for zone in cas:
+            self.assertTrue(analyste_monde.verifier_zone("brumeval", zone), zone)
+        ok = {"type": "pnj_fantome", "titre": "t", "resume": "r", "priorite": "Haute", "sources": [bonne]}
+        self.assertEqual(analyste_monde.verifier_zone("brumeval", ok), [])
+        self.assertEqual(ok["priorite"], "haute")
+
+    def test_erreur_413_devient_erreur_llm(self):
+        import openai
+        from common.llm import ErreurLLM
+        # erreur 413 telle que la lève le SDK openai (construite sans réseau)
+        erreur = openai.APIStatusError.__new__(openai.APIStatusError)
+        Exception.__init__(erreur, "Request too large")
+        erreur.status_code, erreur.message = 413, "Request too large"
+        def modele(*a, **k):
+            raise erreur
+        with mock.patch("agents.agent_econome.chat", modele):
+            with self.assertRaises(ErreurLLM) as contexte:
+                analyste_monde.analyser("brumeval")
+        self.assertEqual(contexte.exception.code, "413")
 
     def test_sans_json_echoue(self):
         """Pas de JSON (ex. appel d'outil écrit en texte) : une nouvelle demande, puis une erreur claire."""
