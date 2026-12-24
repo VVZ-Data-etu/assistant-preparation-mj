@@ -17,11 +17,12 @@ etat = preparation.avancer(etat)               # la suite dépend de la réponse
 Autres aides : `preparation.charger(campagne, id)` relit une préparation enregistrée,
 `preparation.lister(campagne)` donne les préparations existantes (la plus récente d'abord),
 `espace_mj.campagnes()` liste les campagnes et `espace_mj.reinitialiser(campagne)` remet les notes
-d'une campagne dans leur état de départ (pour rejouer une démo). `preparation.bilan(etat)` renvoie
+d'une campagne dans leur état de départ (pour rejouer une démo). `espace_mj.fichiers(campagne)` liste les
+notes du MJ et `espace_mj.lire(campagne, fichier)` donne leur texte. `preparation.bilan(etat)` renvoie
 `{"resume", "ecrits": [{"titre", "fichier"}], "refusees": [{"titre", "raison"}], "non_traitees": [titres]}`.
 
 `avancer` ne lève pas d'erreur pour un problème du LLM : l'état passe à `arrete` et `etat.message`
-dit pourquoi. `repondre` lève `ReponseInvalide` si la réponse ne correspond pas à l'attente.
+dit pourquoi ; rappeler `avancer` reprend l'action interrompue. `repondre` lève `ReponseInvalide` si la réponse ne correspond pas à l'attente.
 
 ## 2. L'état partagé (`EtatPreparation`, enregistré en JSON après chaque étape)
 
@@ -33,10 +34,12 @@ dit pourquoi. `repondre` lève `ReponseInvalide` si la réponse ne correspond pa
 | `attente` | ce que le MJ doit faire (voir 3), `None` sinon |
 | `zones` | zones d'ombre de l'analyste du monde, avec `id` (`Z1`...) et `statut` (`ouverte`, `traitee`, `abandonnee`) |
 | `predictions` | prédictions de l'analyste des joueurs, avec `id` (`J1`...) et le même `statut` |
+| `alertes` | passages de notes de joueurs qui ressemblent à une injection : `{"origine", "fichier", "texte"}`, à montrer au MJ |
 | `echanges` | questions posées au MJ et réponses : `{"agent", "question", "reponse"}` |
 | `choix_mj` | identifiants que le MJ a choisi de traiter, `None` s'il n'a pas eu à choisir |
 | `propositions` | créations et corrections (voir 4), avec `id` (`P1`...) |
-| `decisions` | décisions de l'orchestrateur : `{"numero", "outil", "arguments", "raison", "resultat"}` |
+| `decisions` | décisions de l'orchestrateur : `{"numero", "outil", "arguments", "raison", "resultat", "refusee"}` (`refusee` : le code a bloqué l'action, ou l'agent a échoué) |
+| `a_reprendre` | action choisie mais pas finie (pause ou coupure) : refaite sans nouvelle décision |
 | `consommation` | `{"appels", "tokens"}` de cette préparation |
 
 ## 3. Les pauses : `etat.attente` et la réponse attendue
@@ -62,13 +65,16 @@ L'écriture n'existe que dans `repondre`. Aucun agent n'a d'outil d'écriture.
 | `nature` | `pnj`, `lieu`, `rencontre`, `intrigue`, `correction` |
 | `titre`, `contenu`, `justification` | `contenu` est le Markdown qui sera écrit |
 | `fichier`, `mode` | où écrire, choisi par le code : `creer`, `ajouter`, ou `remplacer` (avec `ancien`, le passage remplacé) |
-| `monstres`, `difficulte` | pour une rencontre : `[{"index", "nombre"}]` et le calcul fait en code |
+| `monstres`, `difficulte` | `[{"index", "nombre"}]` et le calcul fait en code (`None` sans monstre) : `{"difficulte": "négligeable, facile, moyenne, difficile ou mortelle", "xp", "xp_ajuste", "seuils", "niveaux_pj"}` |
+| `avertissements` | textes à montrer au MJ, ex. API des règles en panne : monstres non vérifiés |
 | `essais` | un élément par version : `{"numero", "contenu", "verification", "verdict", "problemes"}` |
 | `problemes_restants` | non vide si le gardien refuse encore après 3 essais : **à montrer au MJ** |
 | `statut` | `attente_mj`, `validee`, `modifiee`, `refusee` |
 | `decision_mj`, `raison_mj` | remplis par `repondre` |
 
-`verification` vaut `code` (refus sans LLM), `legere` ou `complete`.
+`verification` vaut `code` (refus sans LLM, qui compte comme un essai), `legere` ou `complete`.
+Une correction n'a pas d'essais : le gardien la rédige d'après la réponse du MJ, et personne ne la rejuge
+avant lui. Le MJ est le seul contrôle, il voit le passage remplacé (`ancien`) et le nouveau texte.
 Un problème : `{"type": "canon | regles | preference", "explication", "correction", "source": {"fichier", "extrait"} ou None}`.
 
 ## 5. L'analyste des joueurs (`agents/analyste_joueurs.py`)
@@ -84,6 +90,8 @@ def analyser(campagne, demande=None, echanges=None) -> dict
   questions au plus (compté en code) ; au dernier appel, les nouvelles questions sont ignorées.
 - Une prédiction : `{"titre", "resume", "joueurs": ["Brannoc"], "priorite": "haute | moyenne | basse",
   "sources": [{"fichier", "extrait"}], "contraintes": ["..."]}`. Les `id` sont ajoutés par l'état.
+- Champs facultatifs du résultat : `alertes` (gardées dans l'état). Une source peut avoir
+  `"fichier": "reponse_mj"` : une phrase du MJ, pas un fichier.
 - Une analyse ratée lève `agents.analyste_monde.ErreurAnalyse` ou laisse passer `ErreurLLM`.
 - Tant que ce fichier n'existe pas, l'orchestrateur ne propose pas cet agent.
 

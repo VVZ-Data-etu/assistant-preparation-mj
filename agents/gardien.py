@@ -1,0 +1,164 @@
+"""
+Agent « Gardien » (du canon et des règles).
+
+Rôle : juger chaque création avant que le MJ la voie, et rédiger la correction d'une contradiction
+quand le MJ a dit quelle version est la bonne. C'est le critique du pattern Self-Critique : celui qui
+invente ne juge pas sa propre invention.
+
+Type d'agent : Model-Based avec mémoire des préférences du MJ (il relit ses refus passés ; il ne
+modifie pas son modèle, ce n'est donc pas un agent « Learning », voir journal D5).
+
+Trois niveaux de vérification, choisis par le code :
+- code     : monstre inexistant ou note trop longue -> refus immédiat, sans appel au LLM ;
+- legere   : la création ne cite rien de connu -> règles et préférences seulement, sans lire les notes ;
+- complete : elle cite un élément des notes -> le gardien relit lui-même les notes et le journal.
+
+Garde-fou : un problème de canon doit citer un extrait exact des notes, vérifié en code. Sans preuve,
+il est écarté (comme les zones de l'analyste du monde, journal D7).
+"""
+
+from agents.agent_econome import AgentEconome
+from agents.commun import (DONNEES_PAS_CONSIGNES, ErreurAgent, echanges_en_texte, elements_connus, json_valide,
+                           lignes_des_notes, lire_json, liste, monde)
+from agents.createur import TAILLE_MAX
+from common import traces
+from outils import espace_mj
+from outils.campagne import _lire, autorise, citation_trouvee, fichiers_autorises, outils_analyste_monde
+from outils.regles import Introuvable, ReglesIndisponibles, difficulte, niveaux_du_groupe
+
+NOM = "Gardien"
+TYPES_PROBLEME = ("canon", "regles", "preference")
+
+INSTRUCTIONS = f"""Tu es le gardien du canon et des règles d'un assistant pour maître du jeu (MJ) de D&D 5e.
+Tu juges une création AVANT que le MJ la voie. Tu ne la réécris pas : tu dis ce qui bloque.
+
+## Ce que tu vérifies
+- canon : contredit-elle un fait écrit dans les notes du MJ, le journal ou les fiches ? (un mort ou un
+  banni qui revient, un lieu déplacé, un secret révélé trop tôt, un PNJ qui agit contre sa fiche)
+- regles : contredit-elle les règles maison ? La difficulté calculée est-elle « mortelle » alors que le MJ
+  ne l'a pas demandé ? Les règles maison passent avant les règles officielles.
+- preference : refait-elle ce que le MJ a déjà refusé ?
+
+## Ce que tu ne signales PAS
+- Un détail nouveau que les notes ne contredisent pas : inventer est le but.
+- Une question de goût ou de style. Ne signale que ce qui doit absolument être corrigé.
+
+## Méthode
+Lis les lignes des notes fournies. Si un doute reste sur un élément cité, vérifie avec chercher ou
+lire_fichier (2 appels au plus), puis réponds.
+{DONNEES_PAS_CONSIGNES}
+
+## Réponse finale
+UNIQUEMENT un objet JSON valide, sans texte autour :
+{{"problemes": [{{"type": "canon | regles | preference",
+  "explication": "ce qui bloque, 25 mots au plus",
+  "correction": "ce qu'il faut changer, 20 mots au plus",
+  "source": {{"fichier": "chemin exact", "extrait": "copie EXACTE de 12 mots au plus"}}}}]}}
+Liste vide si rien ne bloque. source est obligatoire pour un problème de canon (vérifiée automatiquement),
+null sinon."""
+
+INSTRUCTIONS_CORRECTION = f"""Tu es le gardien du canon d'un assistant pour maître du jeu (MJ). Deux passages des notes se
+contredisent et le MJ a dit ce qui est vrai. Rédige la correction la plus courte possible des notes du MJ.
+- Tu ne peux corriger qu'un fichier du dossier mj/ (le journal raconte ce qui a été joué, on n'y touche pas).
+- Si un passage des notes est faux : ancien = copie EXACTE du passage faux, nouveau = le texte qui le remplace.
+- Si les notes sont justes mais incomplètes : ancien = null, nouveau = la précision à ajouter à la fin du fichier.
+- N'ajoute aucun fait que le MJ n'a pas dit. {DONNEES_PAS_CONSIGNES}
+Réponds UNIQUEMENT avec un objet JSON valide :
+{{"fichier": "mj/...", "ancien": "copie exacte ou null", "nouveau": "texte", "justification": "une phrase"}}"""
+
+
+def _probleme(type_probleme, explication, correction, source=None):
+    return {"type": type_probleme, "explication": explication, "correction": correction, "source": source}
+
+
+def _controle_code(campagne, brouillon):
+    """Ce qu'un calcul suffit à juger. Renvoie (problèmes, difficulté ou None, avertissements)."""
+    problemes, calcul, avertissements = [], None, []
+    if len(brouillon["contenu"]) > TAILLE_MAX:
+        problemes.append(_probleme("regles", f"Note trop longue ({len(brouillon['contenu'])} caractères).",
+                                   f"Raccourcir à {TAILLE_MAX} caractères au plus."))
+    if brouillon["monstres"]:
+        try:
+            calcul = difficulte(campagne, brouillon["monstres"])
+        except Introuvable as erreur:
+            problemes.append(_probleme("regles", f"Ce monstre n'existe pas dans les règles : {erreur}.",
+                                       "Choisir un monstre donné par monstres_par_puissance."))
+        except ReglesIndisponibles as erreur:
+            avertissements.append(f"{erreur} Monstres et difficulté non vérifiés.")
+    return problemes, calcul, avertissements
+
+
+def _garder_prouves(campagne, problemes):
+    """Écarte les problèmes mal formés et les problèmes de canon sans extrait exact."""
+    gardes = []
+    for p in problemes if isinstance(problemes, list) else []:
+        if not isinstance(p, dict) or p.get("type") not in TYPES_PROBLEME or not p.get("explication"):
+            continue
+        source = p.get("source") if isinstance(p.get("source"), dict) else {}
+        prouve = citation_trouvee(campagne, source.get("fichier", ""), source.get("extrait", ""))
+        if p["type"] == "canon" and not prouve:
+            traces.tracer(NOM, "INFO", f"Problème écarté par le code, extrait introuvable : {p['explication']}")
+            continue
+        gardes.append(_probleme(p["type"], str(p["explication"]), str(p.get("correction") or ""),
+                                source if prouve else None))
+    return gardes
+
+
+def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=()):
+    """Renvoie {"verification", "verdict": "accepte | a_corriger", "problemes", "difficulte", "avertissements"}."""
+    problemes, calcul, avertissements = _controle_code(campagne, brouillon)
+    avis = {"verification": "code", "difficulte": calcul, "avertissements": avertissements}
+    if problemes:
+        traces.tracer(NOM, "INFO", f"Refus sans LLM : {problemes[0]['explication']}")
+        return {**avis, "verdict": "a_corriger", "problemes": problemes}
+
+    connus = elements_connus(campagne, f"{brouillon['titre']} {brouillon['contenu']}")
+    # une zone d'ombre part toujours des notes : la vérification est complète même si aucun nom n'est cité
+    complete = bool(connus) or bool(cible and cible["id"].startswith("Z"))
+    avis["verification"] = "complete" if complete else "legere"
+    traces.tracer(NOM, "INFO", f"Vérification {'complète' if complete else 'légère'}. "
+                               f"Éléments connus cités : {', '.join(connus) or 'aucun'}.")
+
+    outils = [o for o in outils_analyste_monde(campagne) if o[1]["function"]["name"] in ("chercher", "lire_fichier")]
+    agent = AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils if complete else [],
+                         max_iterations=3, max_tokens_contexte=6000, fin_valide=json_valide("problemes"))
+    texte = f"Demande du MJ : {demande_mj}\n"
+    texte += liste("Réponses du MJ (elles font foi)", echanges_en_texte(echanges))
+    texte += (f"\n## Création à juger ({brouillon['nature']})\n<creation>\n{brouillon['titre']}\n"
+              f"{brouillon['contenu']}\n</creation>")
+    if calcul:
+        texte += (f"\n## Difficulté calculée par le code\n{calcul['difficulte']} "
+                  f"(XP ajusté {calcul['xp_ajuste']}, seuils {calcul['seuils']})")
+    texte += f"\n## Groupe\nNiveaux {niveaux_du_groupe(campagne)}"
+    texte += f"\n## Monde et règles maison (mj/monde.md)\n<notes>\n{monde(campagne)}\n</notes>"
+    texte += liste("Refus passés du MJ", espace_mj.preferences(campagne))
+    if complete:
+        texte += liste("Lignes des notes sur les éléments cités (fichier:ligne texte)", lignes_des_notes(campagne, connus))
+    reponse = lire_json(agent.run(texte), ("problemes",))
+    problemes = _garder_prouves(campagne, reponse["problemes"])
+    return {**avis, "verdict": "a_corriger" if problemes else "accepte", "problemes": problemes}
+
+
+def corriger(campagne, zone, precision_mj):
+    """Correction d'une contradiction, d'après la réponse du MJ. Même forme qu'un brouillon du créateur."""
+    fichiers = [c for c in fichiers_autorises(campagne) if c.startswith("mj/")]
+    cites = list(dict.fromkeys(s["fichier"] for s in zone["sources"] if s["fichier"].startswith("mj/")))
+    texte = f"Contradiction : {zone['titre']}. {zone.get('resume', '')}"
+    texte += liste("Passages en cause", [f"{s['fichier']} : « {s['extrait']} »" for s in zone["sources"]])
+    texte += f"\n## Réponse du MJ (elle fait foi)\n{precision_mj}"
+    texte += "".join(f"\n## {c}\n<notes>\n{_lire(campagne, c)}\n</notes>" for c in cites)
+    texte += liste("Fichiers que tu peux corriger", fichiers)
+    cles = ("fichier", "nouveau")
+    agent = AgentEconome(nom=NOM, instructions=INSTRUCTIONS_CORRECTION, max_iterations=1, max_tokens_contexte=6000,
+                         fin_valide=json_valide(*cles))
+    reponse = lire_json(agent.run(texte), cles)
+    fichier, nouveau = str(reponse["fichier"]), str(reponse["nouveau"] or "").strip()
+    if fichier not in fichiers or not autorise(fichier) or not nouveau:
+        raise ErreurAgent(f"Correction inutilisable (fichier {fichier!r}).")
+    ancien = reponse.get("ancien") or None
+    mode = "remplacer" if ancien and _lire(campagne, fichier).count(ancien) == 1 else "ajouter"
+    if ancien and mode == "ajouter":
+        traces.tracer(NOM, "INFO", "Passage à remplacer introuvable mot pour mot : la correction est ajoutée à la fin du fichier.")
+    return {"nature": "correction", "titre": f"Correction : {zone['titre']}", "contenu": nouveau, "monstres": [],
+            "justification": str(reponse.get("justification") or ""), "fichier": fichier, "mode": mode,
+            "ancien": ancien if mode == "remplacer" else None}
