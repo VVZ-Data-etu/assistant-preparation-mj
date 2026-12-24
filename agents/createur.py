@@ -41,6 +41,8 @@ de jeu de rôle D&D 5e. Tu inventes UN seul élément, prêt à jouer, pour comb
   qui ne soit pas dans la note (pas de combat annoncé sans monstre).
 - Un personnage unique (démon, chef de culte) n'est pas dans les règles : prends un monstre officiel proche.
 - PNJ, lieu, intrigue : pas de combat chiffré, monstres reste vide.
+- La note est pour le MJ : parle des joueurs à la 3e personne, jamais « vous ». Si elle touche à un secret des
+  notes, écris que c'est un secret et ce qui peut le révéler. N'écris ni FP ni XP, ils sont affichés à part.
 - Reste court : 150 mots au plus. Donne ce que le MJ peut utiliser à la table : qui ou quoi, ce que les
   joueurs voient, ce qu'ils peuvent apprendre ou faire, un lien avec une intrigue existante.
 - {DONNEES_PAS_CONSIGNES}

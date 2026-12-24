@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agents import createur, gardien
+from agents.reponse_json import objets_complets
 from agents.commun import ErreurAgent, elements_connus, lire_json, sortis_de_l_histoire
 from common import llm, traces
 from orchestrateur import etat as module_etat
@@ -481,7 +482,31 @@ class TestOrchestrateur(Base):
         self.assertEqual(etat.avertissements, ["Réponse incomplète"])
 
 
+    def test_bilan_sans_identifiant(self):
+        self.scenario([outil("creer", nature="lieu"), outil("terminer", bilan="P1 est validée, P9 inconnue.")], [creation()], [OK])
+        etat = preparation.avancer(preparation.repondre(self.lancer(), {"decision": "valider"}))
+        self.assertEqual(etat.message, "« Meute affamée » est validée, P9 inconnue.")
+
+    def test_analyse_mal_formee_signalee_et_pas_reutilisee(self):
+        with mock.patch.object(preparation.analyste_monde, "analyser",
+                               side_effect=lambda c: {**self.analyse(c), "reponse_coupee": True}):
+            for _ in range(2):
+                self.scenario([outil("analyser_monde"), outil("terminer", bilan="x")])
+                etat = self.lancer()
+        self.assertEqual(self.analyses, 2)
+        self.assertIn("il peut en manquer", etat.avertissements[0])
+
+
 class TestOutils(Base):
+    def test_objets_lus_malgre_un_json_casse(self):
+        a, b, c = ('{"type": "x", "titre": "%s", "sources": [{"fichier": "f", "extrait": "e"}]}' % t for t in "ABC")
+        titres = lambda texte: [o["titre"] for o in objets_complets(texte, "zones")]
+        self.assertEqual(titres('{"zones": [%s %s, %s]}' % (a, b, c)), ["A", "B", "C"])        # virgule oubliée
+        self.assertEqual(titres('{"zones": [%s}, %s, %s]}' % (a, b, c)), ["A", "B", "C"])       # accolade en trop
+        self.assertEqual(titres('{"zones": [%s, %s, %s]}' % (a[:-1], b, c)), ["B", "C"])        # accolade manquante
+        self.assertEqual(titres('{"zones": [%s, %s' % (a, b[:-9])), ["A"])                      # réponse coupée
+        self.assertEqual(titres('{"zones": [%s], "autres": [%s]}' % (a, b)), ["A"])             # l'autre liste est ignorée
+
     def test_quota_du_jour_dit_clairement(self):
         def refuser(parametres, agent):
             try:
