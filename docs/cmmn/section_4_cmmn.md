@@ -67,7 +67,7 @@ Sauf mention, les fonctions sont dans `orchestrateur/preparation.py`. Tous les �
 | Choisir les sujets à préparer | Human task discrétionnaire | Pause de type « choix » | `_faire_choisir_mj`, `_repondre_choix` |
 | Préparer une proposition | Stage discrétionnaire, # | Actions `creer` et `corriger_contradiction` | `_creer`, `_corriger` |
 | Créateur | Task «agent», # | Agent | `agents/createur.py`, `creer` |
-| Contrôler en code | Task, # | Règles sans LLM : longueur, monstre inconnu, difficulté mortelle non demandée, nom mal recopié | `agents/gardien.py`, `controle_code` et `verifier` |
+| Contrôler en code | Task, # | Règles sans LLM : longueur, monstre inconnu, difficulté mortelle non demandée, nom mal recopié, personnage dont le MJ demande le retour absent de la fiche | `agents/gardien.py`, `controle_code` et `verifier` |
 | Gardien : vérifie | Task «agent», # | Agent (Self-Critique) | `agents/gardien.py`, `verifier` |
 | Dire quelle version est la bonne | Human task | Pause de type « question » | `_corriger`, `_repondre_question` |
 | Trancher entre ma demande et mes notes | Human task | Pause de type « question », lancée par le code : mort ou banni cité dans la demande, ou problème que le Gardien attribue à la demande | `_creer`, `_boucle_self_critique`, `_repondre_question` |
