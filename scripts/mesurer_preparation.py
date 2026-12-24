@@ -27,7 +27,7 @@ sys.path.insert(0, str(RACINE))
 from common import llm
 from orchestrateur import etat as module_etat
 from orchestrateur import preparation
-from outils import espace_mj
+from outils import espace_mj, reglages_llm
 
 DEMANDE = "Les joueurs vont sûrement aller dans la forêt, prépare-moi quelque chose."
 MESURES = RACINE / "sorties" / "mesures"
@@ -118,8 +118,8 @@ def main():
     parser.add_argument("--demande", default=DEMANDE)
     parser.add_argument("--fois", type=int, default=3)
     parser.add_argument("--dossier", default=f"{datetime.now():%Y%m%d_%H%M%S}", help="pour compléter une série")
-    parser.add_argument("--prix", type=float, nargs=2, default=(0.80, 4.00), metavar=("ENTREE", "SORTIE"),
-                        help="dollars par million de tokens (défaut : ceux du kit pour qwen3.8-27b)")
+    parser.add_argument("--prix", type=float, nargs=2, metavar=("ENTREE", "SORTIE"),
+                        help="dollars par million de tokens (défaut : ceux du modèle mesuré, outils/reglages_llm.py)")
     args = parser.parse_args()
 
     serie = MESURES / args.dossier
@@ -133,7 +133,14 @@ def main():
     fichiers = sorted(serie.glob("execution_*/mesure.json"), key=lambda f: int(f.parent.name.split("_")[1]))
     if not fichiers:
         sys.exit("Aucune mesure dans ce dossier.")
-    texte = rapport([json.loads(f.read_text(encoding="utf-8")) for f in fichiers], args.prix)
+    mesures = [json.loads(f.read_text(encoding="utf-8")) for f in fichiers]
+    modeles = {m["modele"] for m in mesures}
+    if len(modeles) > 1:
+        sys.exit(f"Modèles différents dans la même série ({', '.join(sorted(modeles))}) : une série par modèle.")
+    prix = args.prix or reglages_llm.PRIX.get(modeles.pop())
+    if not prix:
+        sys.exit("Prix inconnu pour ce modèle : le donner avec --prix.")
+    texte = rapport(mesures, prix)
     (serie / "rapport.md").write_text(texte, encoding="utf-8")
     print(f"\n{texte}\nRapport : {serie / 'rapport.md'}")
 

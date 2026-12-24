@@ -21,7 +21,7 @@ sys.path.insert(0, str(RACINE))  # pour importer common/, agents/, outils/
 from agents.analyste_monde import NOM, ErreurAnalyse, analyser
 from common import traces
 from outils import reglages_llm
-from common.llm import ErreurLLM, consommation, nouvelle_demande, resume_couts
+from common.llm import ErreurLLM, consommation, nouvelle_demande
 
 ICONES = {"haute": "!!!", "moyenne": "!! ", "basse": "!  "}
 
@@ -71,14 +71,14 @@ def main():
         resultat = analyser(args.campagne, args.demande)
     except (ErreurAnalyse, ErreurLLM) as erreur:
         traces.encadre(str(erreur), "Analyse échouée : rien n'est enregistré", "red")
-        resume_couts()
+        reglages_llm.resume_couts()
         sys.exit(1)
     resultat["consommation"] = consommation()
     afficher(resultat)
     fichier = enregistrer(resultat)
     traces.titre(f"{len(resultat['zones'])} zones retenues, {len(resultat['rejetees'])} rejetées par le code")
     print(f"Résultat enregistré : {fichier.relative_to(RACINE)}")
-    resume_couts()
+    reglages_llm.resume_couts()
 
 
 if __name__ == "__main__":

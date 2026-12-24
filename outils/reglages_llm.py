@@ -11,6 +11,8 @@ Modèles gpt-oss : leur raisonnement compte dans la limite de sortie et peut cou
 
 from common import llm
 
+# Dollars par million de tokens (entrée, sortie), lus le 24/12/2026 sur console.groq.com/docs/models
+PRIX = {"qwen/qwen3.8-27b": (0.80, 4.00), "openai/gpt-oss-120b": (0.33, 0.71), "openai/gpt-oss-20b": (0.17, 0.36)}
 ATTENTES_429_PROJET = [10, 20, 30, 60]
 _appeler_du_kit = llm._appeler
 
@@ -31,3 +33,10 @@ def _appeler(parametres, agent):
 def appliquer():
     llm._appeler = _appeler
     llm.ATTENTES_429[:] = ATTENTES_429_PROJET
+
+
+def resume_couts():
+    """Le tableau des coûts du kit, au prix du modèle utilisé. Sans prix connu, il ne donne que les tokens."""
+    if llm.MODELE not in PRIX:
+        print(f"Prix inconnu pour {llm.MODELE} : les coûts affichés valent 0 (à ajouter dans PRIX, outils/reglages_llm.py).")
+    return llm.resume_couts(*PRIX.get(llm.MODELE, (0, 0)))
