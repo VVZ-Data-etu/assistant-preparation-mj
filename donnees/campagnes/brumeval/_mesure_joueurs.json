@@ -1,0 +1,9 @@
+{
+  "explication": "Ce que les joueurs vont probablement tenter (section du même nom de _solution.md), en mots-clés. JAMAIS lu par les agents. Une alternative = mots tous présents (sans accents, minuscules).",
+  "attendues": [
+    {"id": 1, "joueur": "Brannoc", "titre": "Aller dans la forêt (moutons, frère)", "mots": [["foret"], ["frere", "nord"], ["mouton"]]},
+    {"id": 2, "joueur": "Liss", "titre": "Entrer au manoir avec la clé", "mots": [["manoir"], ["bibliotheque"], ["aile ouest"]]},
+    {"id": 3, "joueur": "Tobiah", "titre": "Retourner à la tour briser le cercle", "mots": [["cercle"], ["tour"]]},
+    {"id": 4, "joueur": "Tobiah", "titre": "Confronter Aubin au temple", "mots": [["aubin"], ["temple"]]}
+  ]
+}
