@@ -11,7 +11,8 @@ son pied de page, et on remplace son contenu. Les textes [[...]] sont surlignés
 Commentaires reconnus dans le Markdown :
     <!-- page -->            le titre suivant commence une nouvelle page
     <!-- w: 30 70 -->        largeurs des colonnes du tableau suivant, en %
-    <!-- prompt: module -->  insère la constante INSTRUCTIONS de agents/<module>.py
+    <!-- prompt: agents.createur INSTRUCTIONS -->  insère cette constante du module
+    ![légende](image.png){11}  image de 11 cm de large (17 par défaut)
 """
 
 import importlib
@@ -122,7 +123,9 @@ def tableau(doc, lignes, largeurs, matrice=False):
             p.paragraph_format.keep_with_next = est_entete
             ecrire(p, texte, taille=9.5, couleur="FFFFFF" if est_entete else None, gras=est_entete,
                    police="Arial" if est_entete else None)
-    espacer(doc.add_paragraph(), 0, 2)
+    vide = doc.add_paragraph()  # sépare deux tableaux
+    espacer(vide, 0, 0)
+    vide.paragraph_format.line_spacing = Pt(8)
 
 
 def bloc_code(doc, lignes, taille=9):
@@ -169,9 +172,9 @@ def construire(template, sortie):
             page = True
         elif m := re.match(r"<!-- w: ([\d ]+?)( matrice)? -->", ligne):
             largeurs, matrice = [int(x) for x in m[1].split()], bool(m[2])
-        elif m := re.match(r"<!-- prompt: (\w+) -->", ligne):
+        elif m := re.match(r"<!-- prompt: ([\w.]+) (\w+) -->", ligne):
             sys.path.insert(0, str(RACINE))
-            bloc_code(doc, importlib.import_module(f"agents.{m[1]}").INSTRUCTIONS.splitlines(), taille=8)
+            bloc_code(doc, getattr(importlib.import_module(m[1]), m[2]).strip().splitlines(), taille=7.5)
         elif m := re.match(r"(#{1,3}) (.+)", ligne):
             titre = doc.add_paragraph(m[2])
             titre.style = styles[f"Heading{len(m[1])}"]
@@ -191,12 +194,12 @@ def construire(template, sortie):
             fin = lignes.index("```", i + 1)
             bloc_code(doc, lignes[i + 1:fin])
             i = fin
-        elif m := re.match(r"!\[(.+)\]\((.+)\)", ligne):
+        elif m := re.match(r"!\[(.+)\]\((.+?)\)(?:\{([\d.]+)\})?$", ligne):
             p = doc.add_paragraph()
             p.paragraph_format.keep_with_next = True
             p.paragraph_format.line_spacing = 1.0  # l'interligne fixe du template couperait l'image
             espacer(p, 0, 2)
-            p.add_run().add_picture(str(SOURCE.parent / m[2]), width=Cm(17))
+            p.add_run().add_picture(str(SOURCE.parent / m[2]), width=Cm(float(m[3] or 17)))
             p = doc.add_paragraph()
             espacer(p, 0, 8)
             ecrire(p, m[1], taille=9.5, couleur="6B6B78")
