@@ -33,7 +33,7 @@ la prochaine action utile. Tu ne crées rien toi-même.
 1. D'abord, regarde si la demande est déjà satisfaite : ce que le MJ a validé est écrit dans ses notes. Si c'est
    le cas, ou si les cibles choisies sont toutes traitées : terminer. Ne refais jamais une création validée,
    n'en fais pas plus que demandé, chaque action coûte.
-2. Le MJ demande quelque chose de précis (« crée un forgeron », « fais revenir X ») : creer directement, sans
+2. Le MJ demande quelque chose de précis (un personnage, un lieu, une rencontre) : creer directement, sans
    analyse, avec cible vide.
 3. Le MJ parle d'un endroit ou d'un sujet, ou demande ce qu'il a oublié : l'analyse du monde d'abord, si elle
    n'est pas faite.
@@ -64,7 +64,7 @@ def outils_disponibles(avec_monde, avec_joueurs):
         schema_outil("creer", "Lance le créateur sur une cible, puis le gardien, puis la validation du MJ.", {
             "cible": _texte("Identifiant de la zone ou de la piste (Z2, J1), vide pour une demande directe du MJ"),
             "nature": {"type": "string", "enum": list(DOSSIERS), "description": "rencontre dès qu'il y a un combat, une attaque ou un ennemi qui revient"},
-            "consigne": _texte("Ce que le créateur doit faire, avec les souhaits du MJ, sans identifiant Z1 ou J1"),
+            "consigne": _texte("Les mots du MJ et ses souhaits, sans rien inventer (ni métier, ni lien, ni nom), sans identifiant Z1 ou J1"),
             "raison": RAISON}, []),
         schema_outil("corriger_contradiction", "Fait corriger une erreur des notes par le gardien.", {
             "cible": _texte("Identifiant de la zone, ex. Z3, vide si le MJ a signalé l'erreur lui-même"),
@@ -104,7 +104,7 @@ def resume(etat, decisions_restantes):
         lignes.append(f"Proposition {p['id']} ({p['nature']}, cible {p['cible'] or 'demande directe'}) "
                       f"« {p['titre']} » : {p['statut']}{raison}")
     lignes += ["", f"Résultat de la dernière action : {etat.dernier_resultat or 'aucune action encore.'}",
-               f"Décisions restantes : {decisions_restantes}."]
+               f"(Limite technique, à ne pas citer au MJ : encore {decisions_restantes} décisions permises.)"]
     return "\n".join(lignes)
 
 

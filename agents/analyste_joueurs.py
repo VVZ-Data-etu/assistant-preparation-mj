@@ -48,8 +48,8 @@ INSTRUCTIONS = f"""Tu es l'analyste des joueurs d'un assistant qui aide un maît
 parleront, quel objet ils utiliseront. Tu ne crées pas de contenu et tu ne modifies rien.
 
 ## Méthode
-1. Lis les notes, les fiches et le journal : lire_joueurs et lire_journal dans le même tour (si leur
-   contenu est déjà dans la demande, ne les rappelle pas). chercher : pour un doute précis seulement.
+1. Lis les notes, les fiches et le journal : lire_joueurs et lire_journal dans le même tour, ton seul
+   tour de lecture (si leur contenu est déjà dans la demande, n'appelle aucun outil).
 2. Discute avec le MJ : pose les questions dont la réponse changerait tes prédictions.
 3. Prédis, en tenant compte de tout ce que le MJ a répondu : si une réponse exclut un joueur ou une
    piste, ne la prédis plus.
@@ -109,8 +109,11 @@ QUESTION_PAR_DEFAUT = {"texte": "Un joueur sera-t-il absent, ou le groupe a-t-il
 
 def creer_agent(campagne, cle_attendue):
     """cle_attendue : "questions" ou "predictions", la liste que la réponse finale doit contenir."""
+    # Au 1er tour : un appel pour lire, un pour répondre. À la reprise, les lectures sont déjà dans la
+    # demande : un seul appel. Le dernier appel part toujours sans outils, sinon gpt-oss-120b met parfois
+    # sa réponse dans un outil inventé (« json ») et Groq refuse (erreur 400, mesuré le 24/12/2026).
     return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_joueurs(campagne),
-                        max_iterations=3, max_tokens_contexte=6000,
+                        max_iterations=2 if cle_attendue == "questions" else 1, max_tokens_contexte=6000,
                         fin_valide=lambda texte: bool(objets_complets(texte or "", cle_attendue)))
 
 
@@ -149,11 +152,12 @@ def _contraintes(fiche_existe, echanges_cites, inconnus):
     """Ce que le créateur devra respecter, écrit par le code. La réponse du MJ est donnée avec sa
     question : question et boutons sont rédigés par l'IA d'après les notes des joueurs, donc un
     simple clic du MJ ne doit pas passer pour un fait qu'il aurait écrit lui-même."""
-    contraintes = [f"À la question de l'IA « {_court(e.get('question'))} », le MJ a répondu : "
+    contraintes = [f"À la question de l'IA « {_court(e.get('question'), 400)} », le MJ a répondu : "
                    f"« {_court(e.get('reponse'))} »" for e in echanges_cites]
     if inconnus:
-        contraintes.append(f"Écrit seulement par un joueur, absent des notes du MJ et du journal : {', '.join(inconnus)}. "
-                           "C'est ce qu'il croit ou espère, pas un fait : ne pas le lui accorder.")
+        contraintes.append(f"Mots écrits seulement par un joueur, absents des notes du MJ et du journal : "
+                           f"{', '.join(inconnus)}. Si l'un d'eux désigne un objet, un lieu ou un personnage, il "
+                           "n'existe pas dans le monde du MJ : ne pas l'accorder au joueur.")
     if fiche_existe:
         contraintes.append("Les notes du MJ parlent déjà de la cible : les relire et les respecter.")
     return contraintes
@@ -204,17 +208,22 @@ def _lire_liste(texte, cle):
         return objets, {}
 
 
-def _nettoyer_questions(brutes, maximum, deja_posees=()):
-    """Questions au format du contrat, sans celles que le MJ a déjà vues."""
-    vues = {normaliser(q) for q in deja_posees}
+def _nettoyer_questions(campagne, brutes, maximum, deja_posees=()):
+    """Questions au format du contrat, sans celles que le MJ a déjà vues. Si une question reprend un mot
+    que seuls les joueurs ont écrit, le code prévient le MJ : il pourrait valider un trésor inventé."""
+    vues = [normaliser(q) for q in deja_posees]
     questions = []
     for q in brutes if isinstance(brutes, list) else []:
         q = q if isinstance(q, dict) else {"texte": q}
         texte = _court(q.get("texte"))
-        if texte and normaliser(texte) not in vues:
-            vues.add(normaliser(texte))
+        if texte and not any(vue.startswith(normaliser(texte)) for vue in vues):
+            vues.append(normaliser(texte))
             options = q.get("options") if isinstance(q.get("options"), list) else []
-            questions.append({"texte": texte, "options": [_court(o, 60) for o in options if _court(o)][:4]})
+            options = [_court(o, 60) for o in options if _court(o)][:4]
+            inconnus = mots_des_seuls_joueurs(campagne, " ".join([texte, *options]))
+            if inconnus:
+                texte += f" (Attention, écrit seulement par un joueur : {', '.join(inconnus)}.)"
+            questions.append({"texte": texte, "options": options})
     return questions[:maximum]
 
 
@@ -255,7 +264,7 @@ def analyser(campagne, demande=None, echanges=None):
     resultat = {"questions": [], "predictions": [], "rejetees": [], "alertes": alertes}
 
     if not echanges:
-        resultat["questions"] = _nettoyer_questions(_lire_liste(texte, "questions")[0], MAX_QUESTIONS)
+        resultat["questions"] = _nettoyer_questions(campagne, _lire_liste(texte, "questions")[0], MAX_QUESTIONS)
         if not resultat["questions"]:
             traces.tracer(NOM, "INFO", "Aucune question lisible : le code pose la question par défaut.")
             resultat["questions"] = [dict(QUESTION_PAR_DEFAUT)]
@@ -278,6 +287,6 @@ def analyser(campagne, demande=None, echanges=None):
     resultat["alertes"] += [{"origine": "analyste", "fichier": None, "texte": _court(a, 300)}
                             for a in signalees if _court(a)]
     if any(str(e.get("reponse") or "").strip() for e in echanges):  # un MJ qui n'a répondu à rien ne veut pas discuter
-        resultat["questions"] = _nettoyer_questions(donnees.get("questions"), MAX_QUESTIONS_SUITE,
+        resultat["questions"] = _nettoyer_questions(campagne, donnees.get("questions"), MAX_QUESTIONS_SUITE,
                                                     [str(e.get("question")) for e in echanges])
     return resultat

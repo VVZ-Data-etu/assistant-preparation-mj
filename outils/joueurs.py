@@ -87,10 +87,24 @@ def fiche_mj_existe(campagne, cible):
     return any(mots & set(_mots_significatifs(nom)) for nom in _noms_couverts(campagne) if nom not in joueurs)
 
 
+# Mots-outils et verbes courants : jamais un objet, un lieu ou un personnage. Liste explicite plutôt
+# qu'une règle sur les terminaisons, qui écarterait aussi des noms (« élixir », « Jupiter »).
+MOTS_ORDINAIRES = set("""
+comment pourquoi quand quelle quelles quels lequel laquelle avant apres pendant depuis encore jamais toujours
+aussi alors autre autres chose choses chaque quelque parce comme contre entre jusque ainsi surement
+meme beaucoup vraiment cette leurs notre votre
+entrer entre sortir aller parler trouver trouve retrouver chercher cherche regarder regarde demander
+demande savoir comprendre faire faut faudrait veulent vouloir veux pouvoir peuvent doivent devoir dois
+prendre donner rendre mettre venir revenir retourner retournerai revoir ouvrir fermer suivre attendre surveiller purifier
+disparu disparue projet projets objectif diversion douce bizarre mauvais signe bonne grand petit petite
+prochaine prochain seance numero
+""".split())
+
+
 def mots_des_seuls_joueurs(campagne, texte):
     """Mots de `texte` (5 lettres ou plus) que seuls les joueurs ont écrits : présents dans leurs
     notes, absents des notes du MJ et du journal. Un objet inventé par un joueur ressort ici, même
-    si sa phrase n'a rien de suspect. Peut contenir du bruit (un mot ordinaire du joueur)."""
+    si sa phrase n'a rien de suspect. Peut encore contenir un mot ordinaire hors de la liste ci-dessus."""
     def mots(contenu):
         return {m for m in re.split(r"[^a-z0-9]+", normaliser(contenu)) if len(m) >= 5}
     joueurs, mj = set(), set()
@@ -99,7 +113,7 @@ def mots_des_seuls_joueurs(campagne, texte):
             joueurs |= mots(texte_visible(campagne, chemin)[0])
         else:
             mj |= mots(texte_utile(campagne, chemin))
-    return sorted(mots(texte) & joueurs - mj - mots(" ".join(noms_joueurs(campagne))))
+    return sorted(mots(texte) & joueurs - mj - mots(" ".join(noms_joueurs(campagne))) - MOTS_ORDINAIRES)
 
 
 # --- Outils donnés au LLM ----------------------------------------------------

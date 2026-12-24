@@ -202,7 +202,7 @@ def analyser(campagne, demande=None):
         zones = objets_complets(reponse or "", "zones")
         if zones:  # réponse coupée (limite de sortie) : on garde les zones complètes, sans nouvel appel
             coupee = True
-            traces.tracer(NOM, "INFO", f"Réponse coupée ({erreur}) : {len(zones)} zones complètes récupérées.")
+            traces.tracer(NOM, "INFO", f"Réponse coupée ou mal formée ({erreur}) : {len(zones)} zones complètes récupérées.")
             donnees = {"zones": zones}
         elif '"zones"' in (reponse or ""):
             donnees = _reparer_json(reponse, erreur)

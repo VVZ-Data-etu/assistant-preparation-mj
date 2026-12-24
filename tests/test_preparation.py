@@ -97,7 +97,7 @@ class Base(unittest.TestCase):
         """Joue la réponse suivante prévue pour cet agent, après le contrôle de budget du vrai chat()."""
         llm._verifier_budget(agent)
         llm.JOURNAL.append({"demande": llm.demande_en_cours, "agent": agent, "prompt_tokens": 1000, "completion_tokens": 100})
-        self.recus.append((agent, messages[-1]["content"]))
+        self.recus.append((agent, "\n".join(str(m["content"]) for m in messages[1:])))
         reponse = self.reponses[agent].pop(0)
         if isinstance(reponse, BaseException):
             raise reponse
@@ -226,6 +226,26 @@ class TestBoucleCreateurGardien(Base):
         self.assertEqual(etat.attente["type"], "validation")
         self.assertIn("À contrôler en premier", self.recus_par("Gardien")[-1])
 
+    def test_fiche_hors_sujet_refusee_sans_llm(self):
+        self.scenario([outil("creer", nature="pnj")], [creation("Mara le Scribe"), creation("Le retour de Vashkar")], [OK])
+        etat = self.lancer("Fais revenir Vashkar")
+        etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["Garder ma demande : le cercle est intact"]}))
+        proposition = etat.proposition("P1")
+        self.assertEqual([e["verification"] for e in proposition["essais"]], ["code", "complete"])
+        self.assertIn("la note porte sur autre chose", proposition["essais"][0]["problemes"][0]["explication"])
+
+    def test_respecter_ses_notes_laisse_changer_de_sujet(self):
+        self.scenario([outil("creer", nature="pnj")], [creation("Mara le Scribe")], [OK])
+        etat = self.lancer("Fais revenir Vashkar")
+        etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["Respecter mes notes"]}))
+        self.assertEqual(etat.proposition("P1")["problemes_restants"], [])
+
+    def test_ce_qui_existe_est_montre_aux_deux_agents(self):
+        self.scenario([outil("creer", nature="pnj")], [creation("Armand")], [OK])
+        self.lancer("Crée un forgeron pour le village")
+        self.assertIn("Forge de Garet", self.recus_par("Créateur")[0])
+        self.assertIn("Forge de Garet", self.recus_par("Gardien")[0])
+
     def test_les_creations_s_accordent_avec_ce_qui_est_valide(self):
         self.scenario([outil("creer", nature="lieu"), outil("creer", nature="intrigue", consigne="moutons (Z4) perdus")],
                       [creation("Clairière", "Des moutons cachés."), creation("Vol")], [OK, OK])
@@ -293,6 +313,13 @@ class TestOrchestrateur(Base):
         vague = self.lancer("qu'est-ce que j'ai oublié ?")
         self.assertEqual([d["outil"] for d in direct.decisions], ["creer"])
         self.assertEqual([d["outil"] for d in vague.decisions], ["analyser_monde", "faire_choisir_mj"])
+
+    def test_creation_validee_jamais_refaite(self):
+        self.scenario([outil("creer", nature="pnj", consigne="Un forgeron"), outil("creer", nature="pnj", consigne="un forgeron"),
+                       outil("terminer", bilan="x")], [creation("Armand")], [OK])
+        etat = preparation.avancer(preparation.repondre(self.lancer("Crée un forgeron"), {"decision": "valider"}))
+        self.assertEqual((etat.statut, len(etat.propositions)), ("termine", 1))
+        self.assertTrue(etat.decisions[1]["refusee"])
 
     def test_choix_du_mj_respecte(self):
         self.scenario([outil("analyser_monde"), outil("faire_choisir_mj", cibles="Z1,Z2"),

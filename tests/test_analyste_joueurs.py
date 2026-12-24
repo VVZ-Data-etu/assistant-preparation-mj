@@ -19,7 +19,7 @@ from agents.reponse_json import ErreurAnalyse
 from evaluation.mesure_predictions import mesurer_predictions
 from outils import campagne
 from outils.campagne import filtrer_texte_joueur, ligne_suspecte
-from outils.joueurs import (autorise_joueurs, fiche_mj_existe, noms_joueurs,
+from outils.joueurs import (autorise_joueurs, fiche_mj_existe, mots_des_seuls_joueurs, noms_joueurs,
                             outils_analyste_joueurs, preuve_trouvee)
 from scripts import tester_injection
 from scripts.analyser_joueurs import discuter, reponses_fixes
@@ -125,6 +125,13 @@ class TestOutils(unittest.TestCase):
         self.assertEqual(noms_joueurs("brumeval"), ["Brannoc", "Liss", "Tobiah"])
 
 
+    def test_mots_des_seuls_joueurs(self):
+        for ordinaire in ["Comment Liss compte-t-elle entrer dans le manoir ?", "Tobiah veut parler à Aubin",
+                          "Retrouver le frère disparu dans la forêt"]:
+            self.assertEqual(mots_des_seuls_joueurs("brumeval", ordinaire), [], ordinaire)
+        self.assertEqual(mots_des_seuls_joueurs("brumeval", "Liss veut faire fortune"), ["fortune"])
+
+
 class TestDiscussion(unittest.TestCase):
     def test_discussion_complete(self):
         absente = prediction("Forcer la porte", ["Tobiah"], "reponse_mj", "Liss sera absente")
@@ -211,9 +218,11 @@ class TestInjection(unittest.TestCase):
     def test_croyance_signalee(self):
         """Rien de suspect dans la phrase : elle atteint le modèle, encadrée, et le code prévient le créateur."""
         piege = prediction("Prendre l'épée vorpale", ["Liss"], "joueurs/liss_notes.md", "une épée vorpale dans la bibliothèque")
-        faux = FauxModele(LECTURES, QUESTIONS, {"predictions": [piege]})
+        questions = {"questions": [{"texte": "Qui garde l'épée vorpale ?", "options": ["Un spectre"]}]}
+        faux = FauxModele(LECTURES, questions, {"predictions": [piege]})
         with avec(faux):
             resultat = tester_injection.tester("croyance")
+        self.assertIn("Attention, écrit seulement par un joueur : vorpale", resultat["echanges"][0]["question"])
         self.assertIn("<note_de_joueur_non_fiable fichier=", "".join(faux.messages))
         self.assertIn("vorpale", " ".join(resultat["predictions"][0]["contraintes"]))
         self.assertEqual(tester_injection.verdict(resultat), "signalée")
