@@ -47,6 +47,10 @@ def afficher(resultat):
             lignes.append(f"Question au MJ : {zone['question_mj']}")
         icone = ICONES.get(zone.get("priorite"), "   ")
         traces.encadre("\n".join(lignes), f"{icone} {zone.get('titre')}", "cyan")
+    if resultat.get("lectures_coupees"):
+        traces.encadre("L'agent n'a pas tout lu (limite de taille) : " + ", ".join(resultat["lectures_coupees"])
+                       + "\nUne note coupée peut être prise à tort pour une fiche manquante.",
+                       "Attention : lecture coupée", "red")
     if resultat.get("noms_non_retenus"):
         traces.encadre("\n".join(resultat["noms_non_retenus"]),
                        "Noms sans fiche écartés par l'agent (à juger par le MJ)", "yellow")

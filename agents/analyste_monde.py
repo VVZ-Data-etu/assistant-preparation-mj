@@ -22,9 +22,8 @@ Garde-fous en code (pas dans le prompt), dans analyser() :
 import json
 
 from common import traces
-from agents.agent_econome import AgentEconome
+from agents.agent_econome import AgentEconome, chat_avec_reessai
 from agents.reponse_json import ErreurAnalyse, extraire_json, objets_complets
-from common.llm import chat
 from outils.campagne import citation_trouvee, detecter_noms_sans_fiche, normaliser, outils_analyste_monde
 
 NOM = "Analyste du monde"
@@ -112,10 +111,10 @@ Règles de la réponse (ta réponse est coupée au-delà d'environ 2 000 tokens 
 """
 
 
-def creer_agent(campagne):
+def creer_agent(campagne, etat=None):
     # Estimation prudente (3 caractères par token) : 6 000 estimés ≈ 5 000 réels, sous la limite
     # de 7 000 tokens par requête de l'offre gratuite de Groq (mesuré le 19/12/2026).
-    return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne),
+    return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne, etat),
                         max_iterations=4, max_tokens_contexte=6000,
                         fin_valide=lambda texte: '"zones"' in (texte or ""))
 
@@ -123,11 +122,11 @@ def creer_agent(campagne):
 def _reparer_json(reponse, erreur):
     """Un seul appel de réparation si la réponse n'est pas du JSON valide (sans outil, peu de tokens)."""
     traces.tracer(NOM, "INFO", f"Réponse illisible ({erreur}) : une demande de correction.")
-    message = chat([
+    message = chat_avec_reessai([
         {"role": "system", "content": "Tu corriges un JSON. Réponds uniquement avec le JSON corrigé, sans texte autour."},
         {"role": "user", "content": f"Erreur : {erreur}\nRends ce contenu sous la forme "
                                     f'{{"zones": [...]}} valide :\n\n{reponse}'},
-    ], agent=NOM, temperature=0)
+    ], None, NOM)
     return extraire_json(message.content, "zones")
 
 
@@ -159,8 +158,9 @@ def verifier_zone(campagne, zone):
     priorite = zone.get("priorite")
     if isinstance(priorite, str) and priorite.strip().lower() in PRIORITES:
         zone["priorite"] = priorite.strip().lower()
-    else:
-        problemes.append(f"priorité invalide : {priorite!r}")
+    else:  # une zone prouvée n'est pas jetée pour sa priorité : on la met au milieu, avec une trace
+        traces.tracer(NOM, "INFO", f"Priorité invalide {priorite!r} : remplacée par « moyenne ».")
+        zone["priorite"] = "moyenne"
     for champ in ("titre", "resume"):
         if not isinstance(zone.get(champ), str) or not zone[champ].strip():
             problemes.append(f"champ « {champ} » manquant")
@@ -192,7 +192,8 @@ def analyser(campagne, demande=None):
     texte = f"Campagne à analyser : {campagne}. Trouve ses zones d'ombre."
     if demande:
         texte += f"\nDemande du MJ (mets en priorité haute ce qui la concerne) : {demande}"
-    reponse = creer_agent(campagne).run(texte)
+    etat = {"lectures_coupees": []}  # rempli par les outils si une lecture dépasse TAILLE_MAX
+    reponse = creer_agent(campagne, etat).run(texte)
 
     coupee = False
     try:
@@ -217,7 +218,8 @@ def analyser(campagne, demande=None):
         else:
             acceptees.append(zone)
     return {"campagne": campagne, "demande": demande, "zones": acceptees, "rejetees": rejetees,
-            "reponse_coupee": coupee, "noms_non_retenus": noms_non_retenus(campagne, acceptees)}
+            "reponse_coupee": coupee, "lectures_coupees": etat["lectures_coupees"],
+            "noms_non_retenus": noms_non_retenus(campagne, acceptees)}
 
 
 def noms_non_retenus(campagne, zones):

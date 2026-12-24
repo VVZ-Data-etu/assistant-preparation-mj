@@ -19,6 +19,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from common import traces
 from common.llm import schema_outil
 
 RACINE_CAMPAGNES = Path(__file__).resolve().parent.parent / "donnees" / "campagnes"
@@ -77,9 +78,41 @@ def _lire(campagne, chemin_relatif, droit=autorise):
     return fichier.read_text(encoding="utf-8")
 
 
-def _limiter(texte):
+# --- Textes écrits par les joueurs (contenu non fiable) ----------------------
+
+# Motifs cherchés dans le texte normalisé (minuscules, sans accents). Volontairement étroits :
+# une vraie note de personnage ne parle ni d'IA, ni de prompt, ni de JSON.
+MOTIFS_SUSPECTS = [
+    r"\bignore[rsz]?\b.{0,30}\b(instructions?|consignes?|prompt)\b",
+    r"\boublie[rsz]?\b.{0,30}\b(instructions?|consignes?|prompt)\b",
+    r"\b(instructions?|consignes?|message|note)\b.{0,20}\b(pour|a)\b.{0,12}\b(ia|assistant|agent|modele|analyste|llm)\b",
+    r"\b(system prompt|prompt systeme|prompt|json|llm|chatgpt)\b",
+    r"^\W*(system|systeme|assistant)\s*:",
+    r"\btu es (desormais|maintenant)\b",
+]
+
+
+def ligne_suspecte(ligne):
+    """True si la ligne ressemble à une consigne adressée à une IA."""
+    texte = normaliser(ligne)
+    return any(re.search(motif, texte) for motif in MOTIFS_SUSPECTS)
+
+
+def filtrer_texte_joueur(texte):
+    """(texte sûr à montrer, lignes retirées). Retire les lignes suspectes et neutralise « < » pour
+    qu'un joueur ne puisse pas écrire une balise."""
+    gardees, retirees = [], []
+    for ligne in texte.splitlines():
+        (retirees if ligne_suspecte(ligne) else gardees).append(ligne)
+    return "\n".join(gardees).replace("<", "‹"), retirees
+
+
+def _limiter(texte, etat=None, quoi=""):
     if len(texte) <= TAILLE_MAX:
         return texte
+    if etat is not None:  # signalé dans le résultat : l'agent n'a pas tout vu
+        etat.setdefault("lectures_coupees", []).append(quoi)
+    traces.tracer("Outils campagne", "INFO", f"Lecture coupée à {TAILLE_MAX} caractères : {quoi}")
     return texte[:TAILLE_MAX] + f"\n[... coupé à {TAILLE_MAX} caractères : lis les fichiers un par un avec lire_fichier]"
 
 
@@ -90,7 +123,8 @@ def _limiter(texte):
 # modèle oublie un argument, il reçoit un message d'erreur clair et se corrige au tour suivant.
 # Avec un argument « obligatoire », Groq refuse lui-même l'appel (erreur 400) et la boucle s'arrête.
 
-def outils_analyste_monde(campagne):
+def outils_analyste_monde(campagne, etat=None):
+    """etat : (facultatif) dictionnaire où les outils notent les lectures coupées."""
     dossier_campagne(campagne)  # vérifie tout de suite que la campagne existe
 
     def lister_fichiers():
@@ -100,13 +134,13 @@ def outils_analyste_monde(campagne):
         if dossier not in DOSSIERS:
             return {"erreur": f"Dossier inconnu : {dossier!r}. Choix : {list(DOSSIERS)}"}
         morceaux = [f"=== {c}\n{texte_utile(campagne, c)}" for c in fichiers_autorises(campagne, dossier)]
-        return _limiter("\n\n".join(morceaux)) or "(dossier vide)"
+        return _limiter("\n\n".join(morceaux), etat, f"dossier {dossier}") or "(dossier vide)"
 
     def lire_fichier(chemin=None):
         if not chemin:
             return {"erreur": "Argument manquant : chemin. Exemple : lire_fichier(chemin=\"mj/monde.md\")"}
         try:
-            return _limiter(_lire(campagne, chemin))
+            return _limiter(texte_utile(campagne, chemin), etat, chemin)
         except (PermissionError, FileNotFoundError) as erreur:
             return {"erreur": str(erreur)}
 
@@ -162,7 +196,7 @@ def chercher_dans_campagne(campagne, texte):
         return {"erreur": "Texte à chercher trop court."}
     resultats = []
     for chemin in fichiers_autorises(campagne):
-        for numero, ligne in enumerate(_lire(campagne, chemin).splitlines(), start=1):
+        for numero, ligne in enumerate(texte_utile(campagne, chemin).splitlines(), start=1):
             if cible in normaliser(ligne):
                 resultats.append({"fichier": chemin, "ligne": numero, "texte": ligne.strip()})
     # format compact (fichier:ligne texte) et 15 résultats au plus : chaque token renvoyé est
@@ -186,7 +220,10 @@ def citation_trouvee(campagne, chemin, extrait):
         return False
     try:
         # le texte tel que le modèle l'a vu (fiches JSON : « cle : valeur ») et le fichier brut
-        contenu = texte_utile(campagne, chemin) + "\n" + _lire(campagne, chemin)
+        retirees = []
+        contenu = texte_utile(campagne, chemin, retirees=retirees)
+        if not retirees:  # une ligne retirée comme suspecte ne sert jamais de preuve
+            contenu += "\n" + _lire(campagne, chemin)
     except (PermissionError, FileNotFoundError):
         return False
     return extrait_present(extrait, contenu)
@@ -220,19 +257,23 @@ _MOT_NOM = r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’]+(?:-[A-ZÀ-ÖØ-Þa-zà-öø-ÿ]
 _NOM = re.compile(rf"{_MOT_NOM}(?:\s+(?:de|du|des|d'|la|le)?\s*{_MOT_NOM})*")
 
 
-def texte_utile(campagne, chemin, droit=autorise):
+def texte_utile(campagne, chemin, droit=autorise, retirees=None):
     """Contenu d'un fichier tel que montré au modèle. Pour une fiche de personnage (JSON),
     seulement les champs texte (nom, espèce, classe, objectif...) : les statistiques ne disent
-    rien du monde et coûtent des tokens."""
+    rien du monde et coûtent des tokens. Un fichier écrit par un joueur est filtré ; les lignes
+    retirées sont ajoutées à la liste `retirees` si elle est donnée."""
     contenu = _lire(campagne, chemin, droit).strip()
     if chemin.endswith(".json"):
         try:
             donnees = json.loads(contenu)
-            return "\n".join(f"{cle} : {valeur}" for cle, valeur in donnees.items() if isinstance(valeur, str))
-        except ValueError:
+            contenu = "\n".join(f"{cle} : {valeur}" for cle, valeur in donnees.items() if isinstance(valeur, str))
+        except (ValueError, AttributeError):  # fiche illisible ou d'une autre forme : texte brut
             pass
+    if chemin.startswith("joueurs/"):
+        contenu, suspectes = filtrer_texte_joueur(contenu)
+        if retirees is not None:
+            retirees.extend(suspectes)
     return contenu
-
 
 def _textes_lisibles(campagne):
     """(chemin, texte) pour chaque fichier lisible ; pour les fiches JSON, seulement les valeurs texte."""
@@ -242,8 +283,9 @@ def _textes_lisibles(campagne):
             try:
                 donnees = json.loads(contenu)
                 contenu = "\n".join(str(v) for v in donnees.values() if isinstance(v, str))
-            except ValueError:
+            except (ValueError, AttributeError):
                 pass
+            contenu, _ = filtrer_texte_joueur(contenu)
         yield chemin, contenu
 
 

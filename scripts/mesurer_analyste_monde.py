@@ -83,6 +83,7 @@ def main():
             analyse = derniere_analyse(args.campagne)
         mesure = mesurer(args.campagne, analyse["zones"])
         mesure["rejetees_par_le_code"] = len(analyse.get("rejetees", []))
+        mesure["lectures_coupees"] = analyse.get("lectures_coupees", [])
         afficher(mesure, analyse.get("consommation"))
         mesures.append(mesure)
 

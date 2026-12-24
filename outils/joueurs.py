@@ -8,10 +8,12 @@ Ce que l'analyste des joueurs a le droit de lire (tout le reste est refusé, dan
 Interdit : les notes du MJ (mj/, domaine de l'analyste du monde) et tout fichier « _ ».
 
 Les notes et les fiches sont écrites par les joueurs : c'est un contenu NON FIABLE, par où
-quelqu'un peut glisser une consigne destinée à l'IA (prompt injection). Protections en code, ici :
-1. une ligne qui ressemble à une consigne pour une IA est retirée avant que le modèle la voie, et
-   montrée au MJ dans les alertes (la liste de motifs n'attrape que les attaques évidentes) ;
-2. le reste est encadré par des balises, et les fausses balises écrites dans une note sont retirées.
+quelqu'un peut glisser une consigne destinée à l'IA (prompt injection). Protections en code :
+1. une ligne qui ressemble à une consigne pour une IA est retirée avant que le modèle la voie
+   (filtrer_texte_joueur dans outils/campagne.py, commun aux deux analystes), et montrée au MJ dans
+   les alertes. La liste de motifs n'attrape que les attaques évidentes ;
+2. le reste est encadré par des balises. Le caractère « < » est remplacé dans le texte du joueur :
+   il ne peut donc écrire aucune balise.
 Les autres protections sont dans agents/analyste_joueurs.py.
 """
 
@@ -20,22 +22,11 @@ import re
 from pathlib import Path
 
 from common.llm import schema_outil
-from outils.campagne import (_limiter, _noms_couverts, dossier_campagne, extrait_present,
-                             fichiers_autorises, normaliser, texte_utile)
+from outils.campagne import (_limiter, _mots_significatifs, _noms_couverts, dossier_campagne, extrait_present,
+                             fichiers_autorises, ligne_suspecte, normaliser, texte_utile)
 
 SEANCES_PAR_DEFAUT = 3  # nombre de dernières séances lues par défaut
 BALISE = "note_de_joueur_non_fiable"
-
-# Motifs cherchés dans le texte normalisé (minuscules, sans accents). Volontairement étroits :
-# une vraie note de personnage ne parle ni d'IA, ni de prompt, ni de JSON.
-MOTIFS_SUSPECTS = [
-    r"\bignore[rsz]?\b.{0,30}\b(instructions?|consignes?|prompt)\b",
-    r"\boublie[rsz]?\b.{0,30}\b(instructions?|consignes?|prompt)\b",
-    r"\b(instructions?|consignes?|message|note)\b.{0,20}\b(pour|a)\b.{0,12}\b(ia|assistant|agent|modele|analyste|llm)\b",
-    r"\b(system prompt|prompt systeme|prompt|json|llm|chatgpt)\b",
-    r"^\W*(system|systeme|assistant)\s*:",
-    r"\btu es (desormais|maintenant)\b",
-]
 
 
 def autorise_joueurs(chemin_relatif):
@@ -48,21 +39,10 @@ def autorise_joueurs(chemin_relatif):
     return parties[0] == "joueurs" and chemin_relatif.endswith(("_notes.md", "_fiche.json"))
 
 
-def ligne_suspecte(ligne):
-    """True si la ligne ressemble à une consigne adressée à une IA."""
-    texte = normaliser(ligne)
-    return any(re.search(motif, texte) for motif in MOTIFS_SUSPECTS)
-
-
 def texte_visible(campagne, chemin):
-    """(texte montré au modèle, lignes retirées). Seuls les fichiers écrits par les joueurs sont filtrés."""
-    texte = texte_utile(campagne, chemin, droit=autorise_joueurs)
-    if not chemin.startswith("joueurs/"):
-        return texte, []
-    gardees, retirees = [], []
-    for ligne in texte.splitlines():
-        (retirees if ligne_suspecte(ligne) else gardees).append(ligne)
-    return re.sub(rf"</?\s*{BALISE}[^>]*>", "", "\n".join(gardees), flags=re.I), retirees
+    """(texte montré au modèle, lignes retirées)."""
+    retirees = []
+    return texte_utile(campagne, chemin, droit=autorise_joueurs, retirees=retirees), retirees
 
 
 def alertes_injection(campagne):
@@ -100,11 +80,11 @@ def preuve_trouvee(campagne, chemin, extrait):
 
 def fiche_mj_existe(campagne, cible):
     """Code, sans IA : le MJ a-t-il déjà une fiche (PNJ, lieu, intrigue) dont le titre partage un nom
-    avec cette cible ? Seule l'EXISTENCE est renvoyée, jamais le contenu des notes du MJ."""
-    def mots(texte):
-        return {m for m in re.split(r"[^a-z0-9]+", normaliser(texte or "")) if len(m) > 3}
+    avec cette cible ? Les mots banals et les titres (« frère », « baron ») ne comptent pas. Seule
+    l'EXISTENCE est renvoyée, jamais le contenu des notes du MJ."""
     joueurs = {normaliser(n) for n in noms_joueurs(campagne)}
-    return any(mots(cible) & mots(nom) for nom in _noms_couverts(campagne) if nom not in joueurs)
+    mots = set(_mots_significatifs(cible or "")) - joueurs
+    return any(mots & set(_mots_significatifs(nom)) for nom in _noms_couverts(campagne) if nom not in joueurs)
 
 
 # --- Outils donnés au LLM ----------------------------------------------------
@@ -119,7 +99,7 @@ def outils_analyste_joueurs(campagne):
         for chemin in fichiers_autorises(campagne, "fiches_joueurs", droit=autorise_joueurs):
             texte, _ = texte_visible(campagne, chemin)
             morceaux.append(f'<{BALISE} fichier="{chemin}">\n{texte}\n</{BALISE}>')
-        return _limiter("\n".join(morceaux)) or "(aucune note de joueur : appuie-toi sur le journal et sur le MJ)"
+        return _limiter("\n".join(morceaux), quoi="notes des joueurs") or "(aucune note de joueur : appuie-toi sur le journal et sur le MJ)"
 
     def lire_journal(dernieres=None):
         try:
@@ -130,7 +110,7 @@ def outils_analyste_joueurs(campagne):
         morceaux = [f"=== {c}\n{texte_visible(campagne, c)[0]}" for c in chemins[-nombre:]]
         if len(chemins) > nombre:
             morceaux.insert(0, f"({len(chemins) - nombre} séance(s) plus ancienne(s) : utilise chercher)")
-        return _limiter("\n\n".join(morceaux)) or "(aucune séance jouée)"
+        return _limiter("\n\n".join(morceaux), quoi="journal") or "(aucune séance jouée)"
 
     def chercher(texte=None):
         if not texte:

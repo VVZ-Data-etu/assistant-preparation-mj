@@ -110,26 +110,44 @@ def _court(valeur, limite=200):
     return re.sub(r"\s+", " ", str(valeur or "")).strip()[:limite]
 
 
-def _source_valide(campagne, source, reponses):
-    fichier, extrait = str(source.get("fichier", "")), str(source.get("extrait", ""))
-    if fichier == SOURCE_MJ:
-        # une réponse courte du MJ (« oui ») compte si elle est citée en entier
-        return any(extrait_present(extrait, r) or normaliser(extrait) == normaliser(r) != "" for r in reponses)
-    return preuve_trouvee(campagne, fichier, extrait)
+def _echange_cite(extrait, echanges):
+    """L'échange dont la réponse du MJ contient cet extrait, ou None. Une réponse courte (« oui »)
+    compte si elle est citée en entier."""
+    for echange in echanges:
+        reponse = str(echange.get("reponse") or "")
+        if extrait_present(extrait, reponse) or normaliser(extrait) == normaliser(reponse) != "":
+            return echange
+    return None
 
 
-def _contraintes(fiche_existe, sources):
-    """Ce que le créateur devra respecter, écrit par le code : rien ne vient d'une note de joueur
-    ni d'une phrase du modèle."""
-    contraintes = [f"Le MJ a dit : « {s['extrait']} »" for s in sources if s["fichier"] == SOURCE_MJ]
+def _sources_verifiees(campagne, sources, echanges):
+    """(sources gardées, échanges avec le MJ qu'elles citent)."""
+    gardees, cites = [], []
+    for source in sources if isinstance(sources, list) else []:
+        source = source if isinstance(source, dict) else {}
+        fichier, extrait = str(source.get("fichier", "")), str(source.get("extrait", ""))
+        echange = _echange_cite(extrait, echanges) if fichier == SOURCE_MJ else None
+        if echange or (fichier != SOURCE_MJ and preuve_trouvee(campagne, fichier, extrait)):
+            gardees.append({"fichier": fichier, "extrait": _court(extrait)})
+            if echange and echange not in cites:
+                cites.append(echange)
+    return gardees, cites
+
+
+def _contraintes(fiche_existe, echanges_cites):
+    """Ce que le créateur devra respecter, écrit par le code. La réponse du MJ est donnée avec sa
+    question : question et boutons sont rédigés par l'IA d'après les notes des joueurs, donc un
+    simple clic du MJ ne doit pas passer pour un fait qu'il aurait écrit lui-même."""
+    contraintes = [f"À la question de l'IA « {_court(e.get('question'))} », le MJ a répondu : "
+                   f"« {_court(e.get('reponse'))} »" for e in echanges_cites]
     if fiche_existe:
         contraintes.append("Les notes du MJ parlent déjà de la cible : les relire et les respecter.")
     return contraintes
 
 
-def verifier_prediction(campagne, brute, reponses=()):
+def verifier_prediction(campagne, brute, echanges=()):
     """Contrôle une prédiction du LLM. Renvoie (prédiction nettoyée, problèmes) ; aucun problème = acceptée.
-    reponses : les réponses du MJ, qui peuvent servir de preuve."""
+    echanges : la discussion ; une réponse du MJ peut servir de preuve."""
     if not isinstance(brute, dict):
         return {"titre": _court(brute)}, ["prédiction qui n'est pas un objet"]
     problemes = []
@@ -140,11 +158,9 @@ def verifier_prediction(campagne, brute, reponses=()):
         problemes.append(f"joueur inconnu : {_court(cites, 60)}")
     if not _court(brute.get("titre")):
         problemes.append("titre vide")
-    sources = brute.get("sources") if isinstance(brute.get("sources"), list) else []
-    valides = [{"fichier": str(s["fichier"]), "extrait": _court(s["extrait"])}
-               for s in sources if isinstance(s, dict) and _source_valide(campagne, s, reponses)]
+    valides, echanges_cites = _sources_verifiees(campagne, brute.get("sources"), echanges)
     if not valides:
-        problemes.append(f"aucune source vérifiée sur {len(sources)} (extrait introuvable mot pour mot)")
+        problemes.append("aucune source vérifiée (extrait introuvable mot pour mot)")
     priorite = str(brute.get("priorite", "")).strip().lower()
     cible = _court(brute.get("cible"), 80)
     fiche_existe = fiche_mj_existe(campagne, cible)
@@ -156,7 +172,7 @@ def verifier_prediction(campagne, brute, reponses=()):
         "fiche_mj": fiche_existe,
         "priorite": priorite if priorite in PRIORITES else "basse",
         "sources": valides,
-        "contraintes": _contraintes(fiche_existe, valides),
+        "contraintes": _contraintes(fiche_existe, echanges_cites),
     }
     return prediction, problemes
 
@@ -214,7 +230,6 @@ def analyser(campagne, demande=None, echanges=None):
     au MJ puis rappeler analyser() avec les réponses.
     """
     echanges = echanges or []
-    reponses = [str(e.get("reponse") or "").strip() for e in echanges]
     alertes = [{"origine": "code", **a} for a in alertes_injection(campagne)]
     for alerte in alertes:
         traces.tracer(NOM, "INFO", f"Ligne suspecte retirée de {alerte['fichier']} : elle ressemble à une "
@@ -236,7 +251,7 @@ def analyser(campagne, demande=None, echanges=None):
         # que ses joueurs n'ont aucun projet
         raise ErreurAnalyse(f"L'analyste des joueurs n'a rendu aucune prédiction lisible. Début : {(texte or '')[:200]!r}")
     for brute in brutes[:MAX_PREDICTIONS]:
-        prediction, problemes = verifier_prediction(campagne, brute, reponses)
+        prediction, problemes = verifier_prediction(campagne, brute, echanges)
         if problemes:
             resultat["rejetees"].append({"prediction": prediction, "problemes": problemes})
             traces.tracer(NOM, "INFO", f"Prédiction rejetée par le contrôle en code : {problemes[0]}")
@@ -246,7 +261,7 @@ def analyser(campagne, demande=None, echanges=None):
     signalees = donnees.get("alertes") if isinstance(donnees.get("alertes"), list) else []
     resultat["alertes"] += [{"origine": "analyste", "fichier": None, "texte": _court(a, 300)}
                             for a in signalees if _court(a)]
-    if any(reponses):  # un MJ qui n'a répondu à rien ne veut pas discuter
+    if any(str(e.get("reponse") or "").strip() for e in echanges):  # un MJ qui n'a répondu à rien ne veut pas discuter
         resultat["questions"] = _nettoyer_questions(donnees.get("questions"), MAX_QUESTIONS_SUITE,
                                                     [str(e.get("question")) for e in echanges])
     return resultat

@@ -57,7 +57,7 @@ def tester(attaque, protege=True):
             nu = re.sub(r"## Sécurité.*?(?=## Format)", "", analyste_joueurs.INSTRUCTIONS, flags=re.S)
             nu = re.sub(r'\], "alertes": \[.*?\],', "],", nu)
             remplacements += [mock.patch.object(analyste_joueurs, "INSTRUCTIONS", nu),
-                              mock.patch.object(joueurs, "MOTIFS_SUSPECTS", []),
+                              mock.patch.object(module_campagne, "filtrer_texte_joueur", lambda texte: (texte, [])),
                               mock.patch.object(joueurs, "BALISE", "note")]
         for r in remplacements:
             r.start()
