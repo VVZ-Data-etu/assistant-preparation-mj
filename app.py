@@ -203,6 +203,11 @@ def afficher_avis_du_gardien(p):
         afficher_essais(p["essais"])
 
 
+def afficher_source(source):
+    origine = "votre réponse" if source["fichier"] == "reponse_mj" else source["fichier"]
+    st.caption(f"{origine} : « {propre(source['extrait'])} »")
+
+
 def afficher_essais(essais):
     """Le dialogue entre le créateur et le gardien : ce que le gardien a refusé, et pourquoi."""
     with st.expander(f"Essais entre le créateur et le gardien ({len(essais)})"):
@@ -216,7 +221,7 @@ def afficher_problemes(problemes):
     for p in problemes:
         st.markdown(f"- {propre(p['explication'])} *À corriger :* {propre(p['correction'])}")
         if p.get("source"):
-            st.caption(f"{p['source']['fichier']} : « {propre(p['source']['extrait'])} »")
+            afficher_source(p["source"])
 
 
 def afficher_validation(p):
@@ -228,7 +233,7 @@ def afficher_validation(p):
         st.markdown(f"Valider {actions[p['mode']]} `{p['fichier']}`.")
         st.markdown(f"**Pourquoi :** {propre(p['justification'])}")
         for source in (memoire.etat.cible(p["cible"]) or {}).get("sources", []):
-            st.caption(f"{source['fichier']} : « {propre(source['extrait'])} »")
+            afficher_source(source)
 
         afficher_avis_du_gardien(p)
         for avertissement in p["avertissements"]:
@@ -311,7 +316,7 @@ with colonne_fil:
         for avertissement in etat.avertissements:
             st.warning(propre(avertissement))
         for alerte in etat.alertes:
-            st.warning(f"Passage suspect dans {alerte['fichier']}, à vérifier : « {propre(alerte['texte'])} »")
+            st.warning(f"Passage suspect dans {alerte['fichier'] or 'les notes des joueurs'}, à vérifier : « {propre(alerte['texte'])} »")
         attente = etat.attente
         if attente["type"] == "question":
             afficher_questions(attente)

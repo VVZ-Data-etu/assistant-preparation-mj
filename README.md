@@ -7,7 +7,7 @@ Un maître du jeu (MJ) novice prépare sa prochaine séance de jeu de rôle. L'a
 propose du contenu cohérent avec le monde et les règles, et **rien n'est écrit dans les notes du MJ
 sans sa validation**.
 
-> État : l'orchestrateur, l'analyste du monde, le créateur, le gardien et l'interface sont en place.
+> État : l'orchestrateur, les quatre agents (analyste du monde, analyste des joueurs, créateur, gardien) et l'interface sont en place.
 
 ## Installation (moins de 10 minutes)
 
