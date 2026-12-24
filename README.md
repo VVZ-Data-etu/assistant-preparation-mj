@@ -91,7 +91,7 @@ Les notes validées vont dans `espace_mj/` (une copie, hors Git) ; `--depart` la
 ├── app.py                interface Streamlit : conversation, validation du MJ, panneau de traces
 ├── interface/            panneau.py (traces et tokens en direct), simulation.py (agents simulés)
 ├── orchestrateur/        superviseur.py (LLM qui choisit), preparation.py (code, garde-fous), etat.py (état partagé)
-├── agents/               un fichier par agent (analyste_monde.py, createur.py, gardien.py)
+├── agents/               un fichier par agent (analyste_monde.py, analyste_joueurs.py, createur.py, gardien.py)
 ├── outils/               campagne.py (lecture contrôlée), regles.py (API D&D 5e), espace_mj.py (écriture validée)
 ├── evaluation/           mesure des agents contre les zones cachées
 ├── tests/                tests sans LLM
