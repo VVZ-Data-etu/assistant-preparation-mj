@@ -1,0 +1,91 @@
+"""
+Tests de l'interface avec les agents simulés : sans navigateur, sans LLM, sans Internet.
+AppTest (fourni par Streamlit) exécute app.py et clique sur ses boutons.
+
+Lancer :  python -m unittest discover tests
+"""
+
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from streamlit.testing.v1 import AppTest
+
+RACINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RACINE))
+
+from interface import simulation
+from interface.panneau import court, totaux_par_agent
+
+
+class TestParcoursDuMJ(unittest.TestCase):
+    def setUp(self):
+        for patch in (mock.patch.object(simulation, "PAUSE", 0), mock.patch.dict(simulation._sauvegardes, clear=True)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.page = AppTest.from_file(str(RACINE / "app.py"), default_timeout=20).run()
+        self.page.toggle[0].set_value(True).run()
+
+    def cliquer(self, libelle):
+        next(b for b in self.page.button if b.label == libelle).click().run()
+        self.assertFalse(self.page.exception)
+
+    def aller_a_la_validation(self):
+        self.page.chat_input[0].set_value("Les joueurs vont dans la forêt").run()
+        self.page.radio[0].set_value("Les moutons disparus")
+        self.cliquer("Répondre")
+        self.page.checkbox[0].check()
+        self.cliquer("Continuer avec ma sélection")
+
+    @property
+    def etat(self):
+        return self.page.session_state["etat"]
+
+    def test_question_choix_puis_validation(self):
+        self.aller_a_la_validation()
+        self.assertEqual([e["reponse"] for e in self.etat.echanges], ["Les moutons disparus", ""])
+        self.assertEqual(self.etat.choix_mj, ["Z1"])
+        self.assertEqual(self.etat.attente["type"], "validation")
+        self.cliquer("Valider")
+        self.assertEqual(self.etat.statut, "termine")
+        self.assertEqual(self.etat.propositions[0]["statut"], "validee")
+
+    def test_modifier_transmet_le_texte_du_mj(self):
+        self.aller_a_la_validation()
+        self.page.text_area[0].set_value("# Ma version").run()
+        self.cliquer("Valider ma version")
+        self.assertEqual(self.etat.propositions[0]["decision_mj"], "modifier")
+        self.assertEqual(self.etat.propositions[0]["contenu"], "# Ma version")
+
+    def test_refuser_demande_une_raison_puis_change_la_suite(self):
+        self.aller_a_la_validation()
+        self.cliquer("Refuser")
+        self.assertEqual(len(self.etat.propositions), 1)  # sans raison, rien ne part
+        next(t for t in self.page.text_input if t.label.startswith("Si vous refusez")).set_value("Trop riche").run()
+        self.cliquer("Refuser")
+        self.assertEqual(self.etat.propositions[0]["raison_mj"], "Trop riche")
+        self.assertEqual(self.etat.attente["proposition_id"], "P2")
+
+    def test_rouvrir_une_preparation(self):
+        self.aller_a_la_validation()
+        self.cliquer("Nouvelle préparation")
+        self.assertIsNone(self.etat)
+        self.cliquer("Rouvrir")
+        self.assertEqual(self.etat.attente["type"], "validation")
+
+    def test_le_panneau_compte_les_tokens_de_chaque_agent(self):
+        self.aller_a_la_validation()
+        totaux = totaux_par_agent(self.page.session_state["traces"])
+        self.assertEqual(totaux["Analyste du monde"], {"appels": 2, "entree": 10600, "sortie": 810})
+        affiche = {m.label: m.value for m in self.page.metric}
+        self.assertEqual(affiche["Tokens entrée"], f"{sum(t['entree'] for t in totaux.values()):,}".replace(",", " "))
+
+
+class TestTexteDuLLM(unittest.TestCase):
+    def test_une_image_ecrite_par_le_llm_n_est_pas_affichee(self):
+        self.assertEqual(court("![x](http://pirate.example)"), "\\!\\[x\\](http\\://pirate.example)")
+
+
+if __name__ == "__main__":
+    unittest.main()
