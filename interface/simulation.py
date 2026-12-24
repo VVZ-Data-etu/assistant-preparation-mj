@@ -27,9 +27,7 @@ ZONES = [
      "contraintes": [], "question_mj": None},
 ]
 
-FICHE = """# Le berger Odric
-
-- Rôle : berger, propriétaire des moutons disparus. Vit à la lisière de la forêt.
+FICHE = """- Rôle : berger, propriétaire des moutons disparus. Vit à la lisière de la forêt.
 - Caractère : bourru, a peur de la brume, ne sort plus après le coucher du soleil.
 - Ce qu'il sait : il a vu une lanterne grise bouger entre les arbres, trois nuits de suite.
 - Ce qu'il veut : récupérer ses bêtes. {recompense}
@@ -68,27 +66,27 @@ def lister(campagne):
 
 def avancer(etat):
     if not etat.zones:
-        _decision("analyste_monde", "aucune analyse des notes n'existe encore")
+        _decision("analyser_monde", "aucune analyse des notes n'existe encore")
         _appel("Analyste du monde", 5120, 90, "ACTION", "lire_dossier(dossier='mj')", outil="lire_dossier")
         _appel("Analyste du monde", 5480, 720, "RÉPONSE", "2 zones d'ombre trouvées.")
         etat.ajouter_zones(ZONES)
         _sauver(etat)
     if not etat.echanges:
-        _decision("analyste_joueurs", "il faut savoir quelle piste les joueurs vont suivre")
+        _decision("analyser_joueurs", "il faut savoir quelle piste les joueurs vont suivre")
         _appel("Analyste des joueurs", 2150, 95, "RÉPONSE", "Une information manque : question au MJ.")
         return _attendre(etat, {"type": "question", "agent": "Analyste des joueurs", "questions": [
             {"texte": "Quelle piste intéressait le plus vos joueurs à la dernière séance ?",
              "options": ["Les moutons disparus", "Le manoir du baron", "Le prêtre Aubin"]},
             {"texte": "Un joueur sera-t-il absent ?", "options": []}]})
     if etat.choix_mj is None:
-        _decision("demander_choix", "plusieurs zones sont possibles, le MJ choisit pour limiter le coût")
+        _decision("faire_choisir_mj", "plusieurs zones sont possibles, le MJ choisit pour limiter le coût")
         return _attendre(etat, {"type": "choix", "question": "Que voulez-vous préparer ?", "options": [
             {cle: zone[cle] for cle in ("id", "titre", "resume", "priorite")} for zone in etat.zones]})
 
     refusees = [p for p in etat.propositions if p["statut"] == "refusee"]
     if etat.choix_mj and len(refusees) == len(etat.propositions) < 2:  # un refus relance le créateur une fois
         raison = f"le MJ a refusé : {refusees[-1]['raison_mj']}" if refusees else "le MJ a choisi cette zone"
-        _decision("createur", raison)
+        _decision("creer", raison)
         proposition = etat.ajouter_proposition(_creer(etat, bool(refusees)))
         return _attendre(etat, {"type": "validation", "proposition_id": proposition["id"]})
 
@@ -117,7 +115,7 @@ def _creer(etat, apres_refus):
     return {"cible": etat.choix_mj[0], "nature": "pnj", "titre": "Le berger Odric", "contenu": contenu,
             "justification": "Les joueurs hésitent à aller en forêt et personne ne peut les y accueillir.",
             "fichier": "mj/pnj/berger_odric.md", "mode": "creer", "essais": essais,
-            "problemes_restants": [], "statut": "attente_mj"}
+            "difficulte": None, "avertissements": [], "problemes_restants": [], "statut": "attente_mj"}
 
 
 def _attendre(etat, attente):

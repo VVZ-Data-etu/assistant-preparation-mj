@@ -20,11 +20,16 @@ sys.path.insert(0, str(RACINE))
 from interface import simulation
 from interface.panneau import court, phrase, relire, totaux_par_agent
 from orchestrateur import etat as module_etat
+from outils import espace_mj
+from tests import test_preparation
 
 
 class TestParcoursDuMJ(unittest.TestCase):
     def setUp(self):
-        for patch in (mock.patch.object(simulation, "PAUSE", 0), mock.patch.dict(simulation._sauvegardes, clear=True)):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        for patch in (mock.patch.object(simulation, "PAUSE", 0), mock.patch.dict(simulation._sauvegardes, clear=True),
+                      mock.patch.object(espace_mj, "ESPACE", Path(dossier.name))):
             patch.start()
             self.addCleanup(patch.stop)
         self.page = AppTest.from_file(str(RACINE / "app.py"), default_timeout=20).run()
@@ -89,9 +94,10 @@ class TestPreparationEnregistree(unittest.TestCase):
     def setUp(self):
         dossier = tempfile.TemporaryDirectory()
         self.addCleanup(dossier.cleanup)
-        patch = mock.patch.object(module_etat, "RACINE_SORTIES", Path(dossier.name))
-        patch.start()
-        self.addCleanup(patch.stop)
+        for module, nom in ((module_etat, "RACINE_SORTIES"), (espace_mj, "ESPACE")):
+            patch = mock.patch.object(module, nom, Path(dossier.name) / nom)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def test_rouvrir_une_copie_garde_les_traces_et_l_original(self):
         page = AppTest.from_file(str(RACINE / "app.py"), default_timeout=20).run()
@@ -115,6 +121,36 @@ class TestPreparationEnregistree(unittest.TestCase):
         evt = {"agent": "Gardien", "type": "INFO",
                "texte": "Erreur 429 (trop de requêtes) : nouvelle tentative dans 30 s..."}
         self.assertEqual(phrase(evt), "**Gardien** attend 30 s : limite de Groq par minute (429)")
+
+
+class TestAvecLeVraiOrchestrateur(test_preparation.Base):
+    """Le vrai système, avec le faux modèle de test_preparation : seul le LLM est remplacé."""
+
+    def test_refuser_puis_valider_ecrit_dans_les_notes(self):
+        creer = dict(cible="Z1", nature="lieu", consigne="la forêt", raison="La forêt est vide.")
+        self.scenario([test_preparation.outil("analyser_monde"), test_preparation.outil("creer", **creer),
+                       test_preparation.outil("creer", **creer), test_preparation.outil("terminer", bilan="Fini.")],
+                      [test_preparation.creation("Version A"), test_preparation.creation("Version B")],
+                      [test_preparation.OK, test_preparation.OK])
+        page = AppTest.from_file(str(RACINE / "app.py"), default_timeout=20)
+        with mock.patch("common.llm.verifier_configuration", return_value=None):
+            page.run()
+            page.selectbox[0].set_value("brumeval").run()
+            page.chat_input[0].set_value("ils vont dans la forêt").run()
+            avant = self.notes()
+
+            next(t for t in page.text_input if t.label.startswith("Si vous refusez")).set_value("Trop sombre").run()
+            next(b for b in page.button if b.label == "Refuser").click().run()
+            self.assertEqual(self.notes(), avant)
+            next(b for b in page.button if b.label == "Valider").click().run()
+
+        self.assertFalse(page.exception)
+        etat = page.session_state["etat"]
+        self.assertEqual([p["statut"] for p in etat.propositions], ["refusee", "validee"])
+        nouvelles = set(self.notes()) - set(avant)
+        self.assertEqual(nouvelles, {etat.propositions[1]["fichier"]})
+        self.assertIn("Version B", self.notes()[nouvelles.pop()])
+        self.assertEqual(relire(etat.fichier.with_suffix(".traces.jsonl")), page.session_state["traces"])
 
 
 class TestTexteDuLLM(unittest.TestCase):

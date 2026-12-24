@@ -50,6 +50,13 @@ def relire(fichier):
     return [json.loads(ligne) for ligne in fichier.read_text(encoding="utf-8").splitlines()]
 
 
+def ajouter_traces(fichier, evenements):
+    fichier.parent.mkdir(parents=True, exist_ok=True)
+    with open(fichier, "a", encoding="utf-8") as sortie:
+        for evt in evenements:
+            sortie.write(json.dumps(evt, ensure_ascii=False, default=str) + "\n")
+
+
 def phrase(evt):
     """Traduit une trace en phrase pour le MJ, ou None si elle ne l'intéresse pas."""
     if evt["type"] == "DÉCISION":
@@ -57,6 +64,8 @@ def phrase(evt):
     if evt["type"] == "INFO" and "429" in evt["texte"]:  # l'offre gratuite de Groq limite les tokens par minute
         duree = re.search(r"dans (\d+) s", evt["texte"])
         return f"**{evt['agent']}** attend {duree[1] + ' s' if duree else 'un peu'} : limite de Groq par minute (429)"
+    if evt["type"] == "INFO" and evt["texte"].startswith(("Essai ", "Analyse réutilisée")):
+        return f"**{evt['agent']}** : {court(evt['texte'])}"
     if evt["type"] == "ACTION" and evt.get("outil") in PHRASES:
         return f"**{evt['agent']}** {PHRASES[evt['outil']]}"
     if evt["type"] == "RÉPONSE" and evt["agent"] != "Orchestrateur":
@@ -94,13 +103,16 @@ class Panneau:
             st.stop()  # trace d'une ancienne page (rechargée ou fermée) : ses agents s'arrêtent ici
         self.evenements.append(evt)
         if self.fichier:
-            self.fichier.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.fichier, "a", encoding="utf-8") as sortie:
-                sortie.write(json.dumps(evt, ensure_ascii=False, default=str) + "\n")
+            ajouter_traces(self.fichier, [evt])
         self.dessiner(en_cours=True)
         texte = phrase(evt)
         if texte and self.boite_etapes:
             self.boite_etapes.markdown(texte)
+
+    def enregistrer_dans(self, fichier):
+        """Une préparation vient de commencer : range ses premières traces, puis les suivantes."""
+        self.fichier = fichier
+        ajouter_traces(fichier, self.evenements)
 
     def couleur(self, agent):
         agents = list(dict.fromkeys(e["agent"] for e in self.evenements))

@@ -99,3 +99,13 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Décision** : le résultat est gardé avec l'empreinte des fichiers lus, du prompt et du modèle. Si rien n'a changé, l'analyste n'est pas rappelé.
 - **Pourquoi** : c'est l'agent le plus cher (environ 12 000 à 14 000 tokens par analyse), et le modèle a une limite de tokens par minute.
 - **Contrepartie** : l'analyse ne reçoit plus la demande du MJ, c'est l'orchestrateur qui choisit les zones utiles. Une note validée change l'empreinte : l'analyse suivante est refaite.
+
+## D14 · Interface Streamlit : le système s'arrête, il n'attend pas (24/12/2026)
+
+- **Décision** : `app.py` (Streamlit) montre la conversation à gauche et les traces à droite. Quand un agent a besoin du MJ, le système rend son état et s'arrête ; le clic du MJ le relance.
+- **Pourquoi** : Streamlit relance tout le script à chaque clic. Un agent qui attendrait une réponse au milieu d'une fonction serait perdu. L'état enregistré permet aussi de fermer la page et de reprendre plus tard.
+- **Deux publics** : les étapes sont traduites en phrases pour le MJ dans la conversation ; le détail (outils, tokens) est dans le panneau.
+- **Validation** : le MJ voit le texte exact, le fichier visé, les sources et ce que le gardien a reproché aux essais précédents. Un refus sans raison est bloqué, car la raison sert au prochain essai.
+- **Écarté** : Gradio (le kit du cours est en Streamlit) ; une page web en React (l'effort irait dans l'interface, pas dans les agents).
+- **Limite** : « Arrêter » agit entre deux traces. Un appel au modèle déjà parti se termine et ses tokens sont payés. L'interface est prévue pour un seul MJ à la fois.
+- **Question gênante** : « Et si un agent écrit un lien ou une image piégée ? » → Le Markdown venu des agents est neutralisé avant l'affichage (`propre()`), donc aucune image externe n'est chargée.

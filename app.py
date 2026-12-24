@@ -23,8 +23,8 @@ import streamlit as st
 from common import llm, traces
 from interface import simulation
 from interface.panneau import Panneau, propre, relire
-from orchestrateur import espace_mj, preparation
-from outils import reglages_llm
+from orchestrateur import preparation
+from outils import espace_mj, reglages_llm
 
 st.set_page_config(page_title="Préparation de séance", layout="wide")
 reglages_llm.appliquer()  # attentes plus longues après une erreur 429 de Groq
@@ -53,7 +53,11 @@ def repondre(reponse, texte):
     dire("user", texte)
 
     def travail():
-        memoire.etat = systeme.repondre(memoire.etat, reponse)
+        try:
+            memoire.etat = systeme.repondre(memoire.etat, reponse)
+        except preparation.ReponseInvalide as erreur:  # rien n'a changé : la même question reste affichée
+            dire("assistant", propre(erreur))
+            return memoire.etat
         return systeme.avancer(memoire.etat)
     memoire.travail = travail
 
@@ -173,6 +177,18 @@ def afficher_choix(attente):
             st.rerun()
 
 
+def afficher_avis_du_gardien(p):
+    if p["nature"] == "correction":
+        st.info("Correction rédigée d'après votre réponse. Aucun autre agent ne l'a relue : vérifiez-la.")
+        return
+    if p["problemes_restants"]:
+        st.error("Le gardien n'est toujours pas d'accord après le dernier essai. À vous de trancher.")
+        afficher_problemes(p["problemes_restants"])
+    else:
+        st.success("Le gardien accepte cette version.")
+    afficher_essais(p["essais"])
+
+
 def afficher_essais(essais):
     """Le dialogue entre le créateur et le gardien : ce que le gardien a refusé, et pourquoi."""
     with st.expander(f"Essais entre le créateur et le gardien ({len(essais)})"):
@@ -200,18 +216,18 @@ def afficher_validation(p):
         for source in (memoire.etat.cible(p["cible"]) or {}).get("sources", []):
             st.caption(f"{source['fichier']} : « {propre(source['extrait'])} »")
 
-        if p["problemes_restants"]:
-            st.error("Le gardien n'est toujours pas d'accord après le dernier essai. À vous de trancher.")
-            afficher_problemes(p["problemes_restants"])
-        else:
-            st.success("Le gardien accepte cette version.")
-        afficher_essais(p["essais"])
-        if p.get("difficulte"):
-            st.markdown(f"**Difficulté de la rencontre :** {propre(p['difficulte'])}")
+        afficher_avis_du_gardien(p)
+        for avertissement in p["avertissements"]:
+            st.warning(propre(avertissement))
+        if p["difficulte"]:
+            st.markdown(f"**Difficulté calculée :** {p['difficulte']['difficulte']} ({p['difficulte']['xp']} XP, "
+                        f"{p['difficulte']['xp_ajuste']} XP ajustés au nombre de monstres)")
         if p["mode"] == "remplacer":
             st.markdown("**Passage actuel**")
             st.text(p["ancien"])
 
+        else:
+            st.caption("Le titre est ajouté au-dessus du texte.")
         contenu = st.text_area("Texte à écrire (modifiable)", p["contenu"], height=280, key=f"contenu_{p['id']}")
         raison = st.text_input("Si vous refusez, pourquoi ?", key=f"raison_{p['id']}").strip()
         modifie = contenu != p["contenu"]
@@ -270,9 +286,13 @@ with colonne_fil:
         if demande:
             dire("user", propre(demande))
             memoire.etat = systeme.demarrer(campagne, demande)
+            if not simule:
+                panneau.enregistrer_dans(fichier_traces(memoire.etat))
             continuer()
             st.rerun()
     elif etat.statut == "attente_mj":
+        for alerte in etat.alertes:
+            st.warning(f"Passage suspect dans {alerte['fichier']}, à vérifier : « {propre(alerte['texte'])} »")
         attente = etat.attente
         if attente["type"] == "question":
             afficher_questions(attente)
@@ -280,5 +300,5 @@ with colonne_fil:
             afficher_choix(attente)
         else:
             afficher_validation(etat.proposition(attente["proposition_id"]))
-    elif etat.statut == "en_cours":
+    elif etat.statut in ("en_cours", "arrete"):
         st.button("Continuer la préparation", on_click=continuer, type="primary", disabled=bool(probleme))
