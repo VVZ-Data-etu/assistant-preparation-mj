@@ -42,6 +42,9 @@ def chat_avec_reessai(messages, tools, agent):
             if not refus_outil or essai == ESSAIS_APPEL_OUTIL_REFUSE - 1:
                 raise
             traces.tracer(agent, "INFO", "Appel d'outil invalide refusé par Groq (erreur 400) : nouvel essai.")
+            # refaire la même requête redonne souvent la même erreur : on rappelle les outils permis
+            noms = ", ".join(o["function"]["name"] for o in tools or []) or "aucun, réponds directement"
+            messages = [*messages, {"role": "user", "content": f"Outils permis maintenant : {noms}."}]
 
 
 def estimer_tokens(messages):

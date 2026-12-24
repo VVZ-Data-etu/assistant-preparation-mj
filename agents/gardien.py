@@ -18,16 +18,19 @@ Garde-fou : un problème de canon doit citer un extrait exact des notes, vérifi
 il est écarté (comme les zones de l'analyste du monde, journal D7).
 """
 
+import re
+
 from agents.agent_econome import AgentEconome
-from agents.commun import (DONNEES_PAS_CONSIGNES, ErreurAgent, echanges_en_texte, elements_connus, json_valide,
-                           lignes_des_notes, lire_json, liste, monde, noms_mal_ecrits)
+from agents.commun import (MOTS_LIAISON, DONNEES_PAS_CONSIGNES, ErreurAgent, echanges_en_texte, elements_connus, json_valide,
+                           lignes_des_notes, lire_json, liste, monde, noms_mal_ecrits, sortis_de_l_histoire)
 from agents.createur import TAILLE_MAX
 from common import traces
 from outils import espace_mj
-from outils.campagne import _lire, autorise, normaliser, citation_trouvee, fichiers_autorises, outils_analyste_monde
-from outils.regles import Introuvable, ReglesIndisponibles, difficulte, niveaux_du_groupe
+from outils.campagne import _lire, normaliser, citation_trouvee, fichiers_autorises, outils_analyste_monde
+from outils.regles import Introuvable, ReglesIndisponibles, difficulte, monstres_proches, niveaux_du_groupe
 
 NOM = "Gardien"
+MAX_CORRECTIONS = 3
 TYPES_PROBLEME = ("canon", "regles", "preference")
 
 INSTRUCTIONS = f"""Tu es le gardien du canon et des règles d'un assistant pour maître du jeu (MJ) de D&D 5e.
@@ -73,9 +76,11 @@ contredisent et le MJ a dit ce qui est vrai. Rédige la correction la plus court
 - Tu ne peux corriger qu'un fichier du dossier mj/ (le journal raconte ce qui a été joué, on n'y touche pas).
 - Si un passage des notes est faux : ancien = copie EXACTE du passage faux, nouveau = le texte qui le remplace.
 - Si les notes sont justes mais incomplètes : ancien = null, nouveau = la précision à ajouter à la fin du fichier.
+- Si la même erreur est écrite dans plusieurs fichiers mj/, donne une correction par fichier ({MAX_CORRECTIONS} au plus).
 - N'ajoute aucun fait que le MJ n'a pas dit. {DONNEES_PAS_CONSIGNES}
 Réponds UNIQUEMENT avec un objet JSON valide :
-{{"fichier": "mj/...", "ancien": "copie exacte ou null", "nouveau": "texte", "justification": "une phrase"}}"""
+{{"corrections": [{{"fichier": "mj/...", "ancien": "copie exacte ou null", "nouveau": "texte",
+  "justification": "une phrase"}}]}}"""
 
 
 def _probleme(type_probleme, explication, correction, source=None):
@@ -99,8 +104,11 @@ def controle_code(campagne, brouillon, souhaits_mj=""):
                     "regles", f"Difficulté mortelle (XP ajusté {calcul['xp_ajuste']}), non demandée par le MJ.",
                     f"Moins de monstres ou plus faibles : XP ajusté sous {calcul['seuils']['mortelle']}."))
         except Introuvable as erreur:
-            problemes.append(_probleme("regles", f"Ce monstre n'existe pas dans les règles : {erreur}.",
-                                       "Choisir un monstre donné par monstres_par_puissance."))
+            index = str(erreur).split("/")[-1]
+            proches = monstres_proches(index)
+            problemes.append(_probleme("regles", f"Ce monstre n'existe pas dans les règles : {index}.",
+                                       (f"Monstres officiels proches : {', '.join(proches)}. " if proches else "")
+                                       + "Sinon, en choisir un donné par monstres_par_puissance."))
         except ReglesIndisponibles as erreur:
             avertissements.append(f"{erreur} Monstres et difficulté non vérifiés.")
     return problemes, calcul, avertissements
@@ -157,6 +165,9 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_v
     texte += f"\n## Monde et règles maison (mj/monde.md)\n<notes>\n{monde(campagne)}\n</notes>"
     texte += liste("Refus passés du MJ", espace_mj.preferences(campagne))
     if complete:
+        texte += liste("À contrôler en premier : les notes disent ces éléments morts, bannis ou détruits. La création "
+                       "explique-t-elle leur présence d'une façon que les notes ou le MJ permettent ?",
+                       [ligne for _, ligne in sortis_de_l_histoire(campagne, f"{brouillon['titre']} {brouillon['contenu']}")])
         texte += liste("Lignes des notes sur les éléments cités (fichier:ligne texte)", lignes_des_notes(campagne, connus))
     reponse = lire_json(agent.run(texte), ("problemes",))
     problemes = _garder_prouves(campagne, reponse["problemes"])
@@ -164,22 +175,39 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_v
 
 
 def corriger(campagne, zone, precision_mj):
-    """Correction d'une contradiction, d'après la réponse du MJ. Même forme qu'un brouillon du créateur."""
+    """Corrections d'une contradiction, d'après la réponse du MJ : une liste de brouillons, un par fichier."""
     fichiers = [c for c in fichiers_autorises(campagne) if c.startswith("mj/")]
-    cites = list(dict.fromkeys(s["fichier"] for s in zone["sources"] if s["fichier"].startswith("mj/")))
+    if zone["sources"]:
+        lignes, cites = [], [s["fichier"] for s in zone["sources"]]
+    else:  # erreur signalée par le MJ lui-même : le code cherche les passages qui en parlent
+        mots = [m for m in re.findall(r"\w{4,}", normaliser(f"{zone['titre']} {precision_mj}")) if m not in MOTS_LIAISON]
+        lignes = lignes_des_notes(campagne, list(dict.fromkeys(mots)))
+        cites = [ligne.split(":")[0] for ligne in lignes]
+    cites = list(dict.fromkeys(c for c in cites if c.startswith("mj/")))[:4]
     texte = f"Contradiction : {zone['titre']}. {zone.get('resume', '')}"
     texte += liste("Passages en cause", [f"{s['fichier']} : « {s['extrait']} »" for s in zone["sources"]])
+    texte += liste("Lignes des notes sur ce sujet", lignes)
     texte += f"\n## Réponse du MJ (elle fait foi)\n{precision_mj}"
     texte += "".join(f"\n## {c}\n<notes>\n{_lire(campagne, c)}\n</notes>" for c in cites)
     texte += liste("Fichiers que tu peux corriger", fichiers)
-    cles = ("fichier", "nouveau")
     agent = AgentEconome(nom=NOM, instructions=INSTRUCTIONS_CORRECTION, max_iterations=1, max_tokens_contexte=6000,
-                         fin_valide=json_valide(*cles))
-    reponse = lire_json(agent.run(texte), cles)
-    fichier, nouveau = str(reponse["fichier"]), str(reponse["nouveau"] or "").strip()
-    if fichier not in fichiers or not autorise(fichier) or not nouveau:
-        raise ErreurAgent(f"Correction inutilisable (fichier {fichier!r}).")
-    ancien = reponse.get("ancien") or None
+                         fin_valide=json_valide("corrections"))
+    corrections = lire_json(agent.run(texte), ("corrections",))["corrections"]
+    brouillons = [_brouillon_correction(campagne, zone, c, fichiers)
+                  for c in (corrections if isinstance(corrections, list) else [])[:MAX_CORRECTIONS] if isinstance(c, dict)]
+    brouillons = [b for b in brouillons if b]
+    if not brouillons:
+        raise ErreurAgent("Aucune correction utilisable.")
+    return brouillons
+
+
+def _brouillon_correction(campagne, zone, correction, fichiers):
+    """Une correction contrôlée par le code, ou None si elle vise autre chose qu'une note du MJ."""
+    fichier, nouveau = str(correction.get("fichier")), str(correction.get("nouveau") or "").strip()
+    if fichier not in fichiers or not nouveau:
+        traces.tracer(NOM, "INFO", f"Correction écartée par le code (fichier {fichier!r}).")
+        return None
+    ancien = correction.get("ancien") or None
     mode = "remplacer" if ancien and _lire(campagne, fichier).count(ancien) == 1 else "ajouter"
     avertissements = []
     if ancien and mode == "ajouter":
@@ -187,5 +215,5 @@ def corriger(campagne, zone, precision_mj):
                               "sera ajoutée à la fin du fichier et l'ancien passage restera. À corriger à la main.")
         traces.tracer(NOM, "INFO", avertissements[0])
     return {"nature": "correction", "titre": f"Correction : {zone['titre']}", "contenu": nouveau, "monstres": [],
-            "justification": str(reponse.get("justification") or ""), "fichier": fichier, "mode": mode,
+            "justification": str(correction.get("justification") or ""), "fichier": fichier, "mode": mode,
             "ancien": ancien if mode == "remplacer" else None, "avertissements": avertissements}

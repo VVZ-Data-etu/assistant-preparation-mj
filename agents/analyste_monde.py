@@ -20,10 +20,10 @@ Garde-fous en code (pas dans le prompt), dans analyser() :
 """
 
 import json
-import re
 
 from common import traces
 from agents.agent_econome import AgentEconome, chat_avec_reessai
+from agents.reponse_json import ErreurAnalyse, extraire_json, objets_complets
 from outils.campagne import citation_trouvee, detecter_noms_sans_fiche, normaliser, outils_analyste_monde
 
 NOM = "Analyste du monde"
@@ -111,61 +111,12 @@ Règles de la réponse (ta réponse est coupée au-delà d'environ 2 000 tokens 
 """
 
 
-class ErreurAnalyse(Exception):
-    """L'analyse a échoué : rien n'est enregistré comme résultat valable."""
-
-
 def creer_agent(campagne, etat=None):
     # Estimation prudente (3 caractères par token) : 6 000 estimés ≈ 5 000 réels, sous la limite
     # de 7 000 tokens par requête de l'offre gratuite de Groq (mesuré le 19/12/2026).
     return AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_analyste_monde(campagne, etat),
                         max_iterations=4, max_tokens_contexte=6000,
                         fin_valide=lambda texte: '"zones"' in (texte or ""))
-
-
-def _zones_completes(texte):
-    """Réponse coupée en plein JSON : récupère les zones déjà écrites en entier.
-    Parcourt le texte après « "zones" » et garde chaque objet { ... } dont les accolades se ferment."""
-    debut = texte.find("[", texte.find('"zones"'))
-    if debut == -1:
-        return []
-    zones, profondeur, ouverture, dans_chaine, echappe = [], 0, None, False, False
-    for i in range(debut + 1, len(texte)):
-        c = texte[i]
-        if dans_chaine:
-            echappe = c == "\\" and not echappe
-            if c == '"' and not echappe:
-                dans_chaine = False
-            continue
-        if c == '"':
-            dans_chaine, echappe = True, False
-        elif c == "{":
-            if profondeur == 0:
-                ouverture = i
-            profondeur += 1
-        elif c == "}":
-            profondeur -= 1
-            if profondeur == 0:
-                try:
-                    zones.append(json.loads(texte[ouverture:i + 1]))
-                except ValueError:
-                    pass
-        elif c == "]" and profondeur == 0:
-            break
-    return zones
-
-
-def _extraire_json(texte):
-    """Récupère l'objet JSON de la réponse (enlève un éventuel <think>...</think> ou ```json)."""
-    texte = re.sub(r"<think>.*?</think>", "", texte or "", flags=re.S).strip()
-    texte = re.sub(r"^```(?:json)?\s*|\s*```$", "", texte).strip()
-    debut, fin = texte.find("{"), texte.rfind("}")
-    if debut == -1 or fin == -1:
-        raise ValueError("aucun objet JSON dans la réponse")
-    donnees = json.loads(texte[debut:fin + 1])
-    if not isinstance(donnees, dict) or not isinstance(donnees.get("zones"), list):
-        raise ValueError("le JSON n'a pas de liste « zones »")
-    return donnees
 
 
 def _reparer_json(reponse, erreur):
@@ -176,7 +127,7 @@ def _reparer_json(reponse, erreur):
         {"role": "user", "content": f"Erreur : {erreur}\nRends ce contenu sous la forme "
                                     f'{{"zones": [...]}} valide :\n\n{reponse}'},
     ], None, NOM)
-    return _extraire_json(message.content)
+    return extraire_json(message.content, "zones")
 
 
 PRIORITES = ("haute", "moyenne", "basse")
@@ -246,9 +197,9 @@ def analyser(campagne, demande=None):
 
     coupee = False
     try:
-        donnees = _extraire_json(reponse)
+        donnees = extraire_json(reponse, "zones")
     except ValueError as erreur:  # json.JSONDecodeError est une ValueError
-        zones = _zones_completes(reponse or "")
+        zones = objets_complets(reponse or "", "zones")
         if zones:  # réponse coupée (limite de sortie) : on garde les zones complètes, sans nouvel appel
             coupee = True
             traces.tracer(NOM, "INFO", f"Réponse coupée ({erreur}) : {len(zones)} zones complètes récupérées.")

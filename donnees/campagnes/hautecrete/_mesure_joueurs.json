@@ -1,0 +1,11 @@
+{
+  "explication": "Ce que les joueurs vont probablement tenter (section du même nom de _solution.md), en mots-clés. JAMAIS lu par les agents. Une alternative = mots tous présents (sans accents, minuscules).",
+  "attendues": [
+    {"id": 1, "joueur": "Mirka", "titre": "Déchiffrer le message (temple de Moradin, runes)", "mots": [["dechiffrer"], ["moradin"], ["rune"]]},
+    {"id": 2, "joueur": "Mirka", "titre": "Étudier la pierre bleue", "mots": [["pierre", "bleue"], ["etudier", "pierre"]]},
+    {"id": 3, "joueur": "Sorrel", "titre": "Retrouver Corvin via la Pioche d'Or", "mots": [["corvin"], ["pioche d'or"]]},
+    {"id": 4, "joueur": "Sorrel", "titre": "Creuser la contradiction 10 ans / 30 ans", "mots": [["10 ans"], ["30 ans"]]},
+    {"id": 5, "joueur": "Kaelen", "titre": "Suivre la route du col et son mentor", "mots": [["mentor"], ["route du col"], ["col", "corvin"]]},
+    {"id": 6, "joueur": "Drav", "titre": "Soutenir la grève, s'en prendre à Varrel", "mots": [["greve"], ["varrel"]]}
+  ]
+}

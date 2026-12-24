@@ -10,6 +10,7 @@ multiplicateur selon le nombre de monstres (Basic Rules 2014, « Building Combat
 https://www.dndbeyond.com/sources/dnd/basic-rules-2014/building-combat-encounters).
 """
 
+import difflib
 import json
 import re
 from pathlib import Path
@@ -22,7 +23,10 @@ from outils import campagne as lecture
 BASE = "https://www.dnd5eapi.co/api/2014"
 DELAI = 10  # secondes
 CACHE = Path(__file__).resolve().parent.parent / "sorties" / "cache_regles"
-FP_CONNUS = {"0": 0, "1/8": 0.125, "1/4": 0.25, "1/2": 0.5}
+# XP d'un monstre selon son facteur de puissance (même source que les seuils)
+XP_PAR_FP = {"0": 10, "1/8": 25, "1/4": 50, "1/2": 100, "1": 200, "2": 450, "3": 700, "4": 1100, "5": 1800,
+             "6": 2300, "7": 2900, "8": 3900, "9": 5000, "10": 5900}
+FP_EN_NOMBRE = {"1/8": 0.125, "1/4": 0.25, "1/2": 0.5}
 
 # XP par personnage selon son niveau : facile, moyenne, difficile, mortelle
 SEUILS = {
@@ -94,6 +98,24 @@ def _multiplicateur(nombre, taille_groupe):
     return MULTIPLICATEURS[rang]
 
 
+def monstres_proches(index):
+    """Index officiels qui ressemblent à un index inconnu (« needle-blight »), pour aider à le remplacer."""
+    try:
+        connus = [m["index"] for m in _lire_api("monsters")["results"]]
+    except (Introuvable, ReglesIndisponibles):
+        return []
+    mots = set(index.split("-"))
+    meme_mot = [c for c in connus if mots & set(c.split("-"))]
+    return list(dict.fromkeys(meme_mot + difflib.get_close_matches(index, connus, n=3, cutoff=0.7)))[:5]
+
+
+def _nombre_maximum(campagne, xp):
+    """Combien de monstres de cette XP au plus sans rendre la rencontre mortelle."""
+    niveaux = niveaux_du_groupe(campagne)
+    limite = sum(SEUILS[min(max(n, 1), 20)][3] for n in niveaux)
+    return max((n for n in range(1, 16) if xp * n * _multiplicateur(n, len(niveaux)) < limite), default=0)
+
+
 def difficulte(campagne, monstres):
     """monstres : [{"index", "nombre"}]. Lève Introuvable ou ReglesIndisponibles."""
     niveaux = niveaux_du_groupe(campagne)
@@ -136,16 +158,17 @@ def outils_regles(campagne):
         return appel
 
     def monstres_par_puissance(fp=None):
-        texte = str(fp if fp is not None else "").strip()
-        valeur = FP_CONNUS.get(texte)
-        if valeur is None:
-            try:
-                valeur = float(texte.replace(",", "."))
-            except ValueError:
-                return {"erreur": "Argument fp manquant ou illisible. Exemple : monstres_par_puissance(fp=\"1/4\")"}
-        valeur = int(valeur) if valeur == int(valeur) else valeur
-        liste = _lire_api("monsters", {"challenge_rating": valeur})["results"]
-        return {"fp": texte, "index": [m["index"] for m in liste]}
+        demandes = [f.strip() for f in str(fp if fp is not None else "").split(",") if f.strip()][:4]
+        if not demandes or any(f not in XP_PAR_FP for f in demandes):
+            return {"erreur": f"Argument fp manquant ou inconnu. Choix : {', '.join(XP_PAR_FP)}. "
+                              "Exemple : monstres_par_puissance(fp=\"1/4, 1, 2\")"}
+        resultat = {}
+        for f in demandes:
+            valeur = FP_EN_NOMBRE.get(f) or int(f)
+            liste = _lire_api("monsters", {"challenge_rating": valeur})["results"]
+            resultat[f"FP {f}"] = {"xp": XP_PAR_FP[f], "nombre_max_sans_etre_mortel": _nombre_maximum(campagne, XP_PAR_FP[f]),
+                                   "index": [m["index"] for m in liste]}
+        return resultat
 
     def fiche_monstre(index=None):
         return monstre(index)
@@ -158,8 +181,10 @@ def outils_regles(campagne):
 
     return [
         (protege(monstres_par_puissance), schema_outil(
-            "monstres_par_puissance", "Liste les monstres officiels d'un facteur de puissance (FP), par leur index anglais.",
-            {"fp": {"type": "string", "description": "Facteur de puissance, ex. 1/4, 1/2, 1, 2"}}, requis=[])),
+            "monstres_par_puissance",
+            "Liste les monstres officiels de un à quatre facteurs de puissance (FP), par leur index anglais, avec le "
+            "nombre maximum pour ce groupe. Commence par cet outil.",
+            {"fp": {"type": "string", "description": "Un ou plusieurs FP séparés par des virgules, ex. 1/4, 1, 2"}}, requis=[])),
         (protege(fiche_monstre), schema_outil(
             "fiche_monstre", "Statistiques officielles d'un monstre (FP, XP, points de vie, classe d'armure, actions).",
             {"index": {"type": "string", "description": "Index anglais, ex. dire-wolf"}}, requis=[])),
