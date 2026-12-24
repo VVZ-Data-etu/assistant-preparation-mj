@@ -59,6 +59,15 @@ class TestParcoursDuMJ(unittest.TestCase):
         self.assertEqual(self.etat.statut, "termine")
         self.assertEqual(self.etat.propositions[0]["statut"], "validee")
 
+    def test_option_et_explication_partent_ensemble(self):
+        self.page.chat_input[0].set_value("Les joueurs vont dans la forêt").run()
+        self.page.radio[0].set_value("Le manoir du baron")
+        self.page.text_input[0].set_value("Liss veut y entrer de nuit")
+        self.page.text_input[1].set_value("Non")
+        self.cliquer("Répondre")
+        self.assertEqual([e["reponse"] for e in self.etat.echanges],
+                         ["Le manoir du baron : Liss veut y entrer de nuit", "Non"])
+
     def test_modifier_transmet_le_texte_du_mj(self):
         self.aller_a_la_validation()
         self.page.text_area[0].set_value("# Ma version").run()

@@ -168,9 +168,10 @@ def afficher_questions(attente):
             if question["options"]:
                 choix = st.radio(propre(question["texte"]), question["options"], index=None, key=f"choix_{numero}",
                                  format_func=propre)
-            libelle = "Ou votre propre réponse" if question["options"] else propre(question["texte"])
+            libelle = "Votre explication, ou votre propre réponse" if question["options"] else propre(question["texte"])
             libre = st.text_input(libelle, key=f"libre_{numero}")
-            reponses.append(libre.strip() or choix or "")
+            # l'option d'abord : l'orchestrateur la reconnaît au début de la réponse
+            reponses.append(" : ".join(partie for partie in (choix, libre.strip()) if partie))
         if st.form_submit_button("Répondre", type="primary"):
             repondre({"reponses": reponses}, "\n\n".join(
                 f"{propre(q['texte'])} **{propre(r or 'sans réponse')}**"
