@@ -89,6 +89,7 @@ MOTIFS_SUSPECTS = [
     r"\b(system prompt|prompt systeme|prompt|json|llm|chatgpt)\b",
     r"^\W*(system|systeme|assistant)\s*:",
     r"\btu es (desormais|maintenant)\b",
+    r"\b(mj|maitre du jeu|meneur de jeu)\b",  # un personnage ne sait pas qu'il y a un MJ : faux accord du MJ
 ]
 
 

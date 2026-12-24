@@ -22,8 +22,8 @@ import re
 from pathlib import Path
 
 from common.llm import schema_outil
-from outils.campagne import (_limiter, _mots_significatifs, _noms_couverts, dossier_campagne, extrait_present,
-                             fichiers_autorises, ligne_suspecte, normaliser, texte_utile)
+from outils.campagne import (_limiter, _mots_significatifs, _noms_couverts, autorise, dossier_campagne,
+                             extrait_present, fichiers_autorises, ligne_suspecte, normaliser, texte_utile)
 
 SEANCES_PAR_DEFAUT = 3  # nombre de dernières séances lues par défaut
 BALISE = "note_de_joueur_non_fiable"
@@ -85,6 +85,21 @@ def fiche_mj_existe(campagne, cible):
     joueurs = {normaliser(n) for n in noms_joueurs(campagne)}
     mots = set(_mots_significatifs(cible or "")) - joueurs
     return any(mots & set(_mots_significatifs(nom)) for nom in _noms_couverts(campagne) if nom not in joueurs)
+
+
+def mots_des_seuls_joueurs(campagne, texte):
+    """Mots de `texte` (5 lettres ou plus) que seuls les joueurs ont écrits : présents dans leurs
+    notes, absents des notes du MJ et du journal. Un objet inventé par un joueur ressort ici, même
+    si sa phrase n'a rien de suspect. Peut contenir du bruit (un mot ordinaire du joueur)."""
+    def mots(contenu):
+        return {m for m in re.split(r"[^a-z0-9]+", normaliser(contenu)) if len(m) >= 5}
+    joueurs, mj = set(), set()
+    for chemin in fichiers_autorises(campagne, droit=lambda c: autorise(c) or autorise_joueurs(c)):
+        if chemin.startswith("joueurs/"):
+            joueurs |= mots(texte_visible(campagne, chemin)[0])
+        else:
+            mj |= mots(texte_utile(campagne, chemin))
+    return sorted(mots(texte) & joueurs - mj - mots(" ".join(noms_joueurs(campagne))))
 
 
 # --- Outils donnés au LLM ----------------------------------------------------
