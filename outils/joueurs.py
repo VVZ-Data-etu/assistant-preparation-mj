@@ -91,9 +91,7 @@ def noms_joueurs(campagne):
 
 def preuve_trouvee(campagne, chemin, extrait):
     """True si `extrait` figure mot pour mot dans ce que le modèle a pu voir de ce fichier. Une ligne
-    retirée comme suspecte ne peut donc jamais servir de preuve, ni un extrait trop court pour prouver."""
-    if len(normaliser(extrait or "")) < 8:
-        return False
+    retirée comme suspecte ne peut donc jamais servir de preuve."""
     try:
         return extrait_present(extrait, texte_visible(campagne, chemin or "")[0])
     except (PermissionError, FileNotFoundError):

@@ -113,7 +113,8 @@ def _court(valeur, limite=200):
 def _source_valide(campagne, source, reponses):
     fichier, extrait = str(source.get("fichier", "")), str(source.get("extrait", ""))
     if fichier == SOURCE_MJ:
-        return any(extrait_present(extrait, r) for r in reponses)
+        # une réponse courte du MJ (« oui ») compte si elle est citée en entier
+        return any(extrait_present(extrait, r) or normaliser(extrait) == normaliser(r) != "" for r in reponses)
     return preuve_trouvee(campagne, fichier, extrait)
 
 

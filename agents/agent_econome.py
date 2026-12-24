@@ -12,6 +12,8 @@ La boucle est celle de common/agent.py (Agent.run), seule la condition « dernie
 
 import json
 
+import openai
+
 from common import traces
 from common.agent import Agent
 from common.llm import ErreurLLM, chat, message_assistant, message_outil
@@ -29,7 +31,11 @@ def chat_avec_reessai(messages, tools, agent):
     simplement l'appel, jusqu'à 3 fois, au lieu d'arrêter toute l'analyse."""
     for essai in range(ESSAIS_APPEL_OUTIL_REFUSE):
         try:
-            return chat(messages, tools=tools, agent=agent)
+            try:
+                return chat(messages, tools=tools, agent=agent)
+            except openai.APIStatusError as erreur:  # 413, 5xx... que le kit ne traduit pas
+                raise ErreurLLM(f"Erreur {erreur.status_code} du fournisseur : {erreur.message}",
+                                code=str(erreur.status_code)) from None
         except ErreurLLM as erreur:
             refus_outil = erreur.code == "400" and "tool call validation failed" in str(erreur)
             if not refus_outil or essai == ESSAIS_APPEL_OUTIL_REFUSE - 1:
