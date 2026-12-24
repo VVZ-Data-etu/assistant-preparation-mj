@@ -21,7 +21,7 @@ from agents import createur, gardien
 from agents.commun import ErreurAgent, elements_connus, lire_json
 from common import llm, traces
 from orchestrateur import etat as module_etat
-from orchestrateur import preparation
+from orchestrateur import preparation, superviseur
 from outils import campagne as lecture
 from outils import espace_mj, regles
 
@@ -321,6 +321,13 @@ class TestOrchestrateur(Base):
         self.assertEqual(etat.statut, "arrete")
         self.assertEqual(etat.propositions, [])
         self.assertTrue(all(d["refusee"] for d in etat.decisions))
+        self.reponses["Orchestrateur"] = [outil("terminer", bilan="Rien à préparer.")]
+        self.assertEqual(preparation.avancer(etat).statut, "termine")  # « Continuer » redonne sa chance
+
+    def test_analyse_faite_plus_proposee(self):
+        noms = lambda monde: [o["function"]["name"] for o in superviseur.outils_disponibles(monde, False)]
+        self.assertIn("analyser_monde", noms(True))
+        self.assertNotIn("analyser_monde", noms(False))
 
     def test_limite_de_decisions(self):
         self.scenario([outil("questionner_mj", question=f"Q{i} ?") for i in range(20)])

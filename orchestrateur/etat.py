@@ -38,6 +38,7 @@ class EtatPreparation:
     avertissements: list = field(default_factory=list)
     creation: dict | None = None        # boucle créateur / gardien en cours : essais, dernière version, dernier avis
     a_reprendre: dict | None = None     # action choisie mais pas finie : refaite sans nouvelle décision
+    refus_de_suite: int = 0             # décisions impossibles à la suite, remis à 0 quand une action réussit
     tours_questions: int = 0            # discussions déjà ouvertes par l'analyste des joueurs
     monde_analyse: bool = False
     joueurs_analyses: bool = False

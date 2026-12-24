@@ -70,6 +70,8 @@ def avancer(etat):
     """Fait travailler les agents jusqu'à la prochaine pause. Un état `arrete` est retenté là où il s'est arrêté."""
     if etat.statut not in ("en_cours", "arrete"):
         return etat
+    if etat.statut == "arrete":
+        etat.refus_de_suite = 0  # le MJ a relancé : l'orchestrateur a droit à de nouveaux essais
     etat.statut, etat.message = "en_cours", ""
     espace_mj.ouvrir(etat.campagne)
     reglages_llm.appliquer()
@@ -112,8 +114,7 @@ def _etape(etat):
     if etat.a_reprendre is None:
         if len(etat.decisions) >= MAX_DECISIONS:
             return _arreter(etat, f"Limite de {MAX_DECISIONS} décisions atteinte.")
-        derniers = etat.decisions[-MAX_DECISIONS_INVALIDES:]
-        if len(derniers) == MAX_DECISIONS_INVALIDES and all(d["refusee"] for d in derniers):
+        if etat.refus_de_suite >= MAX_DECISIONS_INVALIDES:
             return _arreter(etat, f"{MAX_DECISIONS_INVALIDES} décisions impossibles à la suite. "
                                   f"Dernière raison : {etat.dernier_resultat}")
         choix = superviseur.decider(etat, MAX_DECISIONS - len(etat.decisions), analyste_joueurs is not None)
@@ -133,6 +134,7 @@ def _etape(etat):
     except (ErreurAgent, analyste_monde.ErreurAnalyse) as erreur:
         resultat, decision["refusee"] = f"L'agent a échoué : {erreur}", True
         traces.tracer(superviseur.NOM, "INFO", resultat)
+    etat.refus_de_suite = etat.refus_de_suite + 1 if decision["refusee"] else 0
     decision["resultat"] = etat.dernier_resultat = resultat
     # une question posée pour finir l'action la garde en attente ; sinon elle est terminée
     if not (etat.attente and etat.attente.get("reprendre")):
