@@ -100,7 +100,7 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Pourquoi** : c'est l'agent le plus cher (environ 12 000 à 14 000 tokens par analyse), et le modèle a une limite de tokens par minute.
 - **Contrepartie** : l'analyse ne reçoit plus la demande du MJ, c'est l'orchestrateur qui choisit les zones utiles. Une note validée change l'empreinte : l'analyse suivante est refaite.
 
-## D14 · Interface Streamlit : le système s'arrête, il n'attend pas (24/12/2026)
+## D16 · Interface Streamlit : le système s'arrête, il n'attend pas (24/12/2026)
 
 - **Décision** : `app.py` (Streamlit) montre la conversation à gauche et les traces à droite. Quand un agent a besoin du MJ, le système rend son état et s'arrête ; le clic du MJ le relance.
 - **Pourquoi** : Streamlit relance tout le script à chaque clic. Un agent qui attendrait une réponse au milieu d'une fonction serait perdu. L'état enregistré permet aussi de fermer la page et de reprendre plus tard.
