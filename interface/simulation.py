@@ -104,7 +104,7 @@ def _creer(etat, apres_refus):
         brouillon = FICHE.format(recompense="Il offre 500 pièces d'or.")
         _appel("Créateur", 1890, 410, "RÉPONSE", "Fiche « Le berger Odric » rédigée.")
         _appel("Gardien", 2240, 130, "RÉPONSE", "Refusé : récompense trop élevée pour un berger.")
-        essais.append({"numero": 1, "contenu": brouillon, "verification": "complete", "verdict": "refuse",
+        essais.append({"numero": 1, "contenu": brouillon, "verification": "complete", "verdict": "a_corriger",
                        "problemes": [{"type": "regles", "explication": "Récompense trop élevée pour le niveau 3.",
                                       "correction": "10 pièces d'or au plus.", "source": None}]})
     contenu = FICHE.format(recompense="Il offre un repas et un abri." if apres_refus else "Il offre 10 pièces d'or.")

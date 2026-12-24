@@ -16,6 +16,7 @@ Inspiré de code/template_projet/app.py (kit du cours).
 
 import dataclasses
 import shutil
+import traceback
 import uuid
 
 import streamlit as st
@@ -36,7 +37,7 @@ memoire.setdefault("etat", None)           # l'EtatPreparation en cours (l'état
 memoire.setdefault("travail", None)        # l'étape à exécuter : une fonction sans argument, ou None
 
 VERIFICATIONS = {"code": "contrôle en code", "legere": "vérification légère", "complete": "vérification complète"}
-VERDICTS = {"accepte": "accepté", "refuse": "refusé"}
+VERDICTS = {"accepte": "accepté", "a_corriger": "à corriger"}
 
 
 # --- Ce que font les boutons ------------------------------------------------------------
@@ -94,6 +95,14 @@ def reprendre(identifiant, en_copie=False):
     memoire.traces = relire(fichier_traces(etat))
     dire("user", propre(etat.demande))
     dire("assistant", "Préparation rouverte là où elle s'était arrêtée.")
+    annoncer_la_fin()
+
+
+def annoncer_la_fin():
+    if memoire.etat.statut == "termine":
+        dire("assistant", bilan_en_texte(systeme.bilan(memoire.etat)))
+    elif memoire.etat.statut == "arrete":
+        dire("assistant", f"La préparation s'est arrêtée : {propre(memoire.etat.message)}")
 
 
 def bilan_en_texte(bilan):
@@ -184,7 +193,7 @@ def afficher_avis_du_gardien(p):
     if p["problemes_restants"]:
         st.error("Le gardien n'est toujours pas d'accord après le dernier essai. À vous de trancher.")
         afficher_problemes(p["problemes_restants"])
-    else:
+    elif not p["avertissements"]:  # un avertissement veut dire que la vérification n'est pas complète
         st.success("Le gardien accepte cette version.")
     afficher_essais(p["essais"])
 
@@ -272,18 +281,21 @@ with colonne_fil:
         st.button("Arrêter", on_click=arreter, icon=":material/stop_circle:")
         with st.status("Les agents travaillent...", expanded=True) as boite:
             panneau.boite_etapes = boite
-            memoire.etat = memoire.travail()
-        memoire.travail = None
-        if memoire.etat.statut == "termine":
-            dire("assistant", bilan_en_texte(systeme.bilan(memoire.etat)))
-        elif memoire.etat.statut == "arrete":
-            dire("assistant", f"La préparation s'est arrêtée : {propre(memoire.etat.message)}")
+            travail, memoire.travail = memoire.travail, None  # vidé avant : recharger la page ne relance rien
+            try:
+                memoire.etat = travail()
+                annoncer_la_fin()
+            except Exception as erreur:  # erreur imprévue : le détail va dans le terminal, pas chez le MJ
+                traceback.print_exc()
+                memoire.etat = systeme.charger(memoire.etat.campagne, memoire.etat.id)
+                dire("assistant", f"Une erreur imprévue a interrompu les agents ({type(erreur).__name__}). "
+                                  "Ce qui était enregistré est gardé, vous pouvez continuer.")
         st.rerun()
 
     etat = memoire.etat
     if etat is None:
         demande = st.chat_input("Votre demande", disabled=bool(probleme))
-        if demande:
+        if demande and demande.strip():
             dire("user", propre(demande))
             memoire.etat = systeme.demarrer(campagne, demande)
             if not simule:

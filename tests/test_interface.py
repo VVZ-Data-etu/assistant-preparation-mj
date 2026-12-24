@@ -153,6 +153,21 @@ class TestAvecLeVraiOrchestrateur(test_preparation.Base):
         self.assertEqual(relire(etat.fichier.with_suffix(".traces.jsonl")), page.session_state["traces"])
 
 
+    def test_une_erreur_imprevue_ne_relance_pas_les_agents(self):
+        self.scenario([KeyError("bug"), test_preparation.outil("terminer", bilan="Fini.")])
+        page = AppTest.from_file(str(RACINE / "app.py"), default_timeout=20)
+        with mock.patch("common.llm.verifier_configuration", return_value=None):
+            page.run()
+            page.chat_input[0].set_value("   ").run()
+            self.assertIsNone(page.session_state["etat"])  # demande vide : rien ne démarre
+            page.chat_input[0].set_value("la forêt").run()
+            page.run()  # recharger la page
+            self.assertFalse(page.exception)
+            self.assertEqual(len(self.recus), 1)
+            next(b for b in page.button if b.label == "Continuer la préparation").click().run()
+        self.assertEqual(page.session_state["etat"].statut, "termine")
+
+
 class TestTexteDuLLM(unittest.TestCase):
     def test_une_image_ecrite_par_le_llm_n_est_pas_affichee(self):
         self.assertEqual(court("![x](http://pirate.example)"), "\\!\\[x\\](http\\://pirate.example)")
