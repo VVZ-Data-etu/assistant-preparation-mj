@@ -22,7 +22,7 @@ import uuid
 import openai
 
 from agents import analyste_monde, createur, gardien
-from agents.commun import ErreurAgent, echanges_en_texte, sortis_de_l_histoire
+from agents.commun import QUESTION_RETOUR, RESPECTER_NOTES, ErreurAgent, echanges_en_texte, sortis_de_l_histoire
 from common import llm, traces
 from orchestrateur import superviseur
 from orchestrateur.etat import RACINE_SORTIES, EtatPreparation, charger, lister  # noqa: F401 (utilisés par l'interface)
@@ -43,7 +43,7 @@ BUDGET_TOKENS = 60_000            # remplacés par LLM_BUDGET_TOKENS et LLM_BUDG
 BUDGET_APPELS = 25
 
 MJ = "MJ"
-OPTIONS_CONFLIT = [gardien.RESPECTER_NOTES, "Garder ma demande, avec une explication dans l'histoire"]
+OPTIONS_CONFLIT = [RESPECTER_NOTES, "Garder ma demande, avec une explication dans l'histoire"]
 
 
 class ReponseInvalide(ValueError):
@@ -248,7 +248,7 @@ def _creer(etat, arguments):
         nom, ligne = sortis[0]
         etat.creation["question_posee"] = True
         _attendre(etat, "question", reprendre=True, agent=gardien.NOM, cible=None, questions=[{
-            "texte": f"Vos notes disent : « {ligne.partition(' ')[2]} » Que voulez-vous faire de {nom.capitalize()} ?",
+            "texte": f"Vos notes disent : « {ligne.partition(' ')[2]} » {QUESTION_RETOUR} {nom.capitalize()} ?",
             "options": OPTIONS_CONFLIT}])
         return "Le gardien demande au MJ : sa demande cite un élément sorti de l'histoire."
     try:

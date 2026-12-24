@@ -12,6 +12,10 @@ MOTS_LIAISON = {"avec", "avant", "apres", "chez", "comme", "contre", "dans", "de
                 "puis", "quand", "sans", "selon", "sous", "vers", "voir", "alors", "aussi", "meme", "leur", "leurs",
                 "que", "qui", "est", "sont", "par", "sur", "les", "des", "une", "aux"}
 
+# Question posée quand le MJ demande un élément que ses notes disent mort ou banni, et sa première réponse possible
+QUESTION_RETOUR = "Que voulez-vous faire de"
+RESPECTER_NOTES = "Respecter mes notes"
+
 
 class ErreurAgent(Exception):
     """L'agent n'a pas rendu de résultat utilisable : l'orchestrateur en est informé et décide de la suite."""
@@ -83,8 +87,23 @@ def sortis_de_l_histoire(campagne, texte):
         for ligne in lignes_des_notes(campagne, [mot]):
             if motif.search(lecture.normaliser(ligne.partition(" ")[2])):
                 trouves.append((mot, ligne))
-                break
     return trouves
+
+
+def retour_decide(campagne, demande, echanges):
+    """
+    Le MJ a demandé un mort ou un banni, la question lui a été posée et il garde sa demande :
+    ([lignes des notes qui ne tiennent plus], sa réponse). ([], "") sinon.
+    """
+    reponses = [e["reponse"] for e in echanges if QUESTION_RETOUR in e.get("question", "") and e.get("reponse")]
+    if not reponses or lecture.normaliser(RESPECTER_NOTES) in lecture.normaliser(reponses[-1]):
+        return [], ""
+    return [ligne for _, ligne in sortis_de_l_histoire(campagne, demande)], reponses[-1]
+
+
+def annoter(lignes, ecartees, reponse):
+    """Écrit la décision du MJ à côté des lignes qu'elle remplace : sans cela, le modèle suit la note."""
+    return [f"{ligne} [NE TIENT PLUS, le MJ a décidé : {reponse}]" if ligne in ecartees else ligne for ligne in lignes]
 
 
 def noms_mal_ecrits(campagne, texte):

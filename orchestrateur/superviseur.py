@@ -101,8 +101,10 @@ def resume(etat, decisions_restantes):
         lignes.append(f"Question au MJ : {e['question']} Réponse : {e['reponse'] or '(sans réponse)'}")
     for p in etat.propositions:
         raison = f", raison du MJ : {p['raison_mj']}" if p.get("raison_mj") else ""
+        restants = "".join(f", problème non résolu à rappeler dans le bilan : {x['explication']}"
+                           for x in p.get("problemes_restants") or [])
         lignes.append(f"Proposition {p['id']} ({p['nature']}, cible {p['cible'] or 'demande directe'}) "
-                      f"« {p['titre']} » : {p['statut']}{raison}")
+                      f"« {p['titre']} » : {p['statut']}{raison}{restants}")
     lignes += ["", f"Résultat de la dernière action : {etat.dernier_resultat or 'aucune action encore.'}",
                f"(Limite technique, à ne pas citer au MJ : encore {decisions_restantes} décisions permises.)"]
     return "\n".join(lignes)

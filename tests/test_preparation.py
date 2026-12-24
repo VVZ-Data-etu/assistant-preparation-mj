@@ -23,7 +23,7 @@ from common import llm, traces
 from orchestrateur import etat as module_etat
 from orchestrateur import preparation, superviseur
 from outils import campagne as lecture
-from outils import espace_mj, regles
+from outils import espace_mj, regles, reglages_llm
 
 ZONES = [
     {"type": "lieu_vide", "titre": "Forêt de Brunesève", "resume": "Aucune description.", "priorite": "haute",
@@ -224,7 +224,7 @@ class TestBoucleCreateurGardien(Base):
         self.assertEqual(self.recus_par("Créateur"), [])
         etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["le culte a la clé"]}))
         self.assertEqual(etat.attente["type"], "validation")
-        self.assertIn("À contrôler en premier", self.recus_par("Gardien")[-1])
+        self.assertIn("[NE TIENT PLUS, le MJ a décidé : le culte a la clé]", self.recus_par("Gardien")[-1])
 
     def test_fiche_hors_sujet_refusee_sans_llm(self):
         self.scenario([outil("creer", nature="pnj")], [creation("Mara le Scribe"), creation("Le retour de Vashkar")], [OK])
@@ -233,6 +233,16 @@ class TestBoucleCreateurGardien(Base):
         proposition = etat.proposition("P1")
         self.assertEqual([e["verification"] for e in proposition["essais"]], ["code", "complete"])
         self.assertIn("la note porte sur autre chose", proposition["essais"][0]["problemes"][0]["explication"])
+
+    def test_le_mj_garde_un_banni_le_gardien_ne_s_y_oppose_plus(self):
+        refus = texte({"problemes": [{"type": "canon", "explication": "Vashkar est banni.", "correction": "Le retirer.",
+                                      "source": {"fichier": "journal/seance_02.md", "extrait": "Vashkar est banni"}}]})
+        self.scenario([outil("creer", nature="pnj")], [creation("Le retour de Vashkar")], [refus])
+        etat = self.lancer("Fais revenir Vashkar")
+        etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["Garder ma demande : le cercle est intact"]}))
+        self.assertEqual((etat.proposition("P1")["problemes_restants"], etat.attente["type"]), ([], "validation"))
+        for agent in ("Créateur", "Gardien"):
+            self.assertIn("[NE TIENT PLUS, le MJ a décidé : Garder ma demande : le cercle est intact]", self.recus_par(agent)[0])
 
     def test_respecter_ses_notes_laisse_changer_de_sujet(self):
         self.scenario([outil("creer", nature="pnj")], [creation("Mara le Scribe")], [OK])
@@ -457,6 +467,16 @@ class TestOrchestrateur(Base):
 
 
 class TestOutils(Base):
+    def test_quota_du_jour_dit_clairement(self):
+        def refuser(parametres, agent):
+            try:
+                raise RuntimeError("Rate limit reached on tokens per day (TPD)")
+            except RuntimeError:
+                raise llm.ErreurLLM("Attendez une minute", code="429")
+        with mock.patch.object(reglages_llm, "_appeler_du_kit", refuser), self.assertRaises(llm.ErreurLLM) as erreur:
+            reglages_llm._appeler({"model": "m"}, "x")
+        self.assertIn("Quota du jour", str(erreur.exception))
+
     def test_ecriture_refusee_hors_des_notes(self):
         espace_mj.ouvrir("brumeval")
         for chemin in ["journal/seance_01.md", "mj/../../x.md", "joueurs/liss_fiche.json", "mj/_x.md", "/etc/x.md"]:
@@ -482,7 +502,7 @@ class TestOutils(Base):
 
     def test_sortis_de_l_histoire(self):
         espace_mj.ouvrir("brumeval")
-        noms = lambda phrase: [nom for nom, _ in sortis_de_l_histoire("brumeval", phrase)]
+        noms = lambda phrase: sorted({nom for nom, _ in sortis_de_l_histoire("brumeval", phrase)})
         self.assertEqual(noms("Fais revenir Vashkar"), ["vashkar"])
         self.assertEqual(noms("ils vont dans la forêt de Brunesève voir Isolde"), [])
 
