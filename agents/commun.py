@@ -71,6 +71,22 @@ def elements_connus(campagne, texte):
     return trouves
 
 
+def sortis_de_l_histoire(campagne, texte):
+    """
+    Éléments cités par `texte` que les notes disent morts, bannis ou détruits : [(nom, « fichier:ligne texte »)].
+    Ce n'est qu'une recherche de mots : elle sert à poser une question au MJ, jamais à décider.
+    """
+    fins = r"(?:mort|banni|tue|detruit|execute)e?s?"
+    trouves = []
+    for mot in elements_connus(campagne, texte):
+        motif = re.compile(rf"\b{re.escape(mot)}\W+(?:(?!pas\b|jamais\b|qui\b)\w+\W+){{0,3}}?{fins}\b")
+        for ligne in lignes_des_notes(campagne, [mot]):
+            if motif.search(lecture.normaliser(ligne.partition(" ")[2])):
+                trouves.append((mot, ligne))
+                break
+    return trouves
+
+
 def noms_mal_ecrits(campagne, texte):
     """Noms propres absents des notes mais presque identiques à un nom connu : [(« Brumesève », « Brunesève »)]."""
     tout = "\n".join(t for _, t in _textes(campagne))

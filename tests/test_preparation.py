@@ -18,7 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agents import createur, gardien
-from agents.commun import ErreurAgent, elements_connus, lire_json
+from agents.commun import ErreurAgent, elements_connus, lire_json, sortis_de_l_histoire
 from common import llm, traces
 from orchestrateur import etat as module_etat
 from orchestrateur import preparation, superviseur
@@ -57,6 +57,8 @@ REGLE = texte({"problemes": [{"type": "regles", "explication": "Trop dur.", "cor
 
 
 def fausse_api(chemin, parametres=None):
+    if chemin == "monsters":
+        return {"results": [{"index": m} for m in MONSTRES]}
     index = chemin.split("/")[-1]
     if index not in MONSTRES:
         raise regles.Introuvable(index)
@@ -206,7 +208,7 @@ class TestBoucleCreateurGardien(Base):
                                         "source": {"fichier": "journal/seance_02.md", "extrait": "Vashkar est banni."}}]})
         self.scenario([outil("creer", nature="intrigue")], [creation(contenu="Vashkar revient."), creation(contenu="Vashkar, rappelé.")],
                       [conflit, OK])
-        etat = self.lancer("fais revenir Vashkar")
+        etat = self.lancer("fais revenir le grand méchant")
         self.assertEqual((etat.attente["type"], etat.attente["agent"]), ("question", "Gardien"))
         etat = preparation.charger("brumeval", etat.id)
         etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["le culte a trouvé la clé"]}))
@@ -214,6 +216,15 @@ class TestBoucleCreateurGardien(Base):
         self.assertIn("le culte a trouvé la clé", self.recus_par("Créateur")[-1])
         self.assertIn("le culte a trouvé la clé", self.recus_par("Gardien")[-1])
         self.assertIn("Tes remarques sur les versions précédentes", self.recus_par("Gardien")[-1])
+
+    def test_demande_qui_cite_un_banni_question_sans_llm(self):
+        self.scenario([outil("creer", nature="rencontre")], [creation(contenu="Vashkar, affaibli.")], [OK])
+        etat = self.lancer("Fais revenir Vashkar, il attaque le village")
+        self.assertIn("Vashkar", etat.attente["questions"][0]["texte"])
+        self.assertEqual(self.recus_par("Créateur"), [])
+        etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["le culte a la clé"]}))
+        self.assertEqual(etat.attente["type"], "validation")
+        self.assertIn("À contrôler en premier", self.recus_par("Gardien")[-1])
 
     def test_les_creations_s_accordent_avec_ce_qui_est_valide(self):
         self.scenario([outil("creer", nature="lieu"), outil("creer", nature="intrigue", consigne="moutons (Z4) perdus")],
@@ -298,7 +309,7 @@ class TestOrchestrateur(Base):
 
     def test_correction_introuvable_avertit(self):
         correction = {"fichier": "mj/pnj/frere_aubin.md", "ancien": "au nord", "nouveau": "Temple à l'ouest."}
-        self.scenario([outil("analyser_monde"), outil("corriger_contradiction", cible="Z2")], [], [texte(correction)])
+        self.scenario([outil("analyser_monde"), outil("corriger_contradiction", cible="Z2")], [], [texte({"corrections": [correction]})])
         etat = preparation.avancer(preparation.repondre(self.lancer(), {"reponses": ["à l'ouest"]}))
         self.assertEqual(etat.propositions[0]["mode"], "ajouter")
         self.assertIn("au nord", etat.propositions[0]["avertissements"][0])
@@ -306,7 +317,7 @@ class TestOrchestrateur(Base):
     def test_contradiction_question_puis_correction(self):
         correction = {"fichier": "mj/pnj/frere_aubin.md", "ancien": "à l'est du village", "nouveau": "à l'ouest du village",
                       "justification": "Le MJ l'a dit."}
-        self.scenario([outil("analyser_monde"), outil("corriger_contradiction", cible="Z2")], [], [texte(correction)])
+        self.scenario([outil("analyser_monde"), outil("corriger_contradiction", cible="Z2")], [], [texte({"corrections": [correction]})])
         etat = self.lancer()
         self.assertEqual((etat.attente["type"], etat.attente["questions"][0]["texte"]), ("question", "Où est le temple ?"))
         etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["à l'ouest"]}))
@@ -314,6 +325,30 @@ class TestOrchestrateur(Base):
         preparation.repondre(etat, {"decision": "valider"})
         self.assertIn("à l'ouest du village", self.notes()["mj/pnj/frere_aubin.md"])
         self.assertNotIn("à l'est du village", self.notes()["mj/pnj/frere_aubin.md"])
+
+    def test_erreur_signalee_par_le_mj_sans_analyse(self):
+        correction = {"fichier": "mj/pnj/frere_aubin.md", "ancien": "à l'est du village", "nouveau": "à l'ouest du village"}
+        self.scenario([outil("corriger_contradiction", cible="", sujet="l'emplacement du temple")], [], [texte({"corrections": [correction]})])
+        etat = self.lancer("Le temple est à l'est ou à l'ouest ? Corrige mes notes")
+        self.assertEqual(etat.attente["type"], "question")
+        etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["à l'ouest"]}))
+        self.assertEqual((etat.propositions[0]["mode"], len(etat.zones), len(etat.decisions)), ("remplacer", 1, 1))
+        demande = next(e["texte"] for e in self.evenements if (e["agent"], e["type"]) == ("Gardien", "DEMANDE"))
+        self.assertIn("mj/pnj/frere_aubin.md:3 ", demande)
+        self.assertIn("## mj/pnj/frere_aubin.md\n<notes>", demande)
+
+    def test_meme_erreur_dans_deux_fichiers(self):
+        corrections = [{"fichier": "mj/pnj/frere_aubin.md", "ancien": "à l'est du village", "nouveau": "à l'ouest du village"},
+                       {"fichier": "mj/lieux/village_brumeval.md", "ancien": "(est, pied des collines)", "nouveau": "(ouest)"},
+                       {"fichier": "journal/seance_04.md", "ancien": None, "nouveau": "x"}]
+        self.scenario([outil("corriger_contradiction", sujet="le temple"), outil("terminer", bilan="ok")], [],
+                      [texte({"corrections": corrections})])
+        etat = preparation.avancer(preparation.repondre(self.lancer(), {"reponses": ["à l'ouest"]}))
+        while etat.statut == "attente_mj":
+            etat = preparation.avancer(preparation.repondre(etat, {"decision": "valider"}))
+        self.assertEqual([p["fichier"] for p in etat.propositions], [c["fichier"] for c in corrections[:2]])
+        self.assertIn("(ouest)", self.notes()["mj/lieux/village_brumeval.md"])
+        self.assertEqual(len(self.recus_par("Gardien")), 1)
 
     def test_actions_interdites_puis_arret(self):
         self.scenario([outil("ecrire_notes", contenu="x"), outil("creer", cible="Z9", nature="lieu"), texte("je valide moi-même")])
@@ -415,6 +450,17 @@ class TestOutils(Base):
         for phrase in ["Vashkar revient", "le démon revient", "le baron sort du manoir", "la vieille Maëlle"]:
             self.assertTrue(elements_connus("brumeval", phrase), phrase)
         self.assertEqual(elements_connus("brumeval", "Des loups affamés rôdent entre les arbres."), [])
+
+    def test_sortis_de_l_histoire(self):
+        espace_mj.ouvrir("brumeval")
+        noms = lambda phrase: [nom for nom, _ in sortis_de_l_histoire("brumeval", phrase)]
+        self.assertEqual(noms("Fais revenir Vashkar"), ["vashkar"])
+        self.assertEqual(noms("ils vont dans la forêt de Brunesève voir Isolde"), [])
+
+    def test_nombre_maximum(self):
+        espace_mj.ouvrir("brumeval")  # seuil mortel 1200 : 7 loups = 350 x 2,5 = 875 ; 10 = 1250
+        self.assertEqual(regles._nombre_maximum("brumeval", 50), 9)
+        self.assertEqual(regles._nombre_maximum("brumeval", 1800), 0)
 
     def test_difficulte(self):
         # 3 PJ de niveau 3 : seuils 225 / 450 / 675 / 1200. 3 loups = 150 XP, x2 = 300 ; + 1 grand loup = 350 x2 = 700

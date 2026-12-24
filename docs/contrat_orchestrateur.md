@@ -76,6 +76,7 @@ L'écriture n'existe que dans `repondre`. Aucun agent n'a d'outil d'écriture.
 
 `verification` vaut `code` (monstre inconnu, difficulté mortelle non demandée, nom mal recopié, note trop
 longue : refus sans LLM, qui compte comme un essai), `legere` ou `complete`.
+Si la même erreur est écrite dans plusieurs notes, chaque fichier donne une proposition, validée l'une après l'autre.
 Une correction n'a pas d'essais : le gardien la rédige d'après la réponse du MJ, et personne ne la rejuge
 avant lui. Le MJ est le seul contrôle, il voit le passage remplacé (`ancien`) et le nouveau texte.
 Un problème : `{"type": "canon | regles | preference", "explication", "correction", "source": {"fichier", "extrait"} ou None}`.
@@ -104,7 +105,7 @@ def analyser(campagne, demande=None, echanges=None) -> dict
 | Décision | Par qui |
 |---|---|
 | Quel agent travaille ensuite, sur quelle zone, quand demander au MJ, quand s'arrêter | Orchestrateur (LLM) |
-| Que faire quand la demande du MJ contredit ses propres notes (faire revenir un banni) | le Gardien le signale, le code pose la question, le MJ tranche |
+| Que faire quand la demande du MJ cite un mort ou un banni, ou contredit ses notes | le code (recherche de mots) ou le Gardien le repère, le code pose la question, le MJ tranche |
 | Que faire après un refus du MJ (nouvel essai, autre sujet, fin) | Orchestrateur (LLM) |
 | Quoi inventer | Créateur (LLM) |
 | La création est-elle acceptable | Gardien (LLM), après un premier contrôle en code |

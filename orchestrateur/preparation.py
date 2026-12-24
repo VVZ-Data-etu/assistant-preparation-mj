@@ -22,7 +22,7 @@ import uuid
 import openai
 
 from agents import analyste_monde, createur, gardien
-from agents.commun import ErreurAgent
+from agents.commun import ErreurAgent, sortis_de_l_histoire
 from common import llm, traces
 from orchestrateur import superviseur
 from orchestrateur.etat import RACINE_SORTIES, EtatPreparation, charger, lister  # noqa: F401 (utilisés par l'interface)
@@ -111,6 +111,10 @@ def _arreter(etat, raison):
 
 def _etape(etat):
     """Une décision de l'orchestrateur et son exécution (ou la reprise d'une action en cours)."""
+    if etat.corrections_en_file:  # rien à décider : la même erreur reste à corriger dans un autre fichier
+        suivante = etat.corrections_en_file.pop(0)
+        etat.dernier_resultat = _proposer(etat, suivante["cible"], suivante["brouillon"], [], None)
+        return
     if etat.a_reprendre is None:
         if len(etat.decisions) >= MAX_DECISIONS:
             return _arreter(etat, f"Limite de {MAX_DECISIONS} décisions atteinte.")
@@ -231,6 +235,15 @@ def _creer(etat, arguments):
             precedent = {"titre": deja[-1]["titre"], "contenu": deja[-1]["contenu"],
                          "reproches": [f"Refusé par le MJ : {deja[-1]['raison_mj']}"]}
         etat.creation = {"essais": [], "precedent": precedent, "brouillon": None, "avis": None, "question_posee": False}
+    sortis = sortis_de_l_histoire(etat.campagne, etat.demande)
+    if sortis and not any(e["agent"] == gardien.NOM for e in etat.echanges):
+        # la demande du MJ cite un mort ou un banni : lui demander coûte moins qu'une création à refaire
+        nom, ligne = sortis[0]
+        etat.creation["question_posee"] = True
+        _attendre(etat, "question", reprendre=True, agent=gardien.NOM, cible=None, questions=[{
+            "texte": f"Vos notes disent : « {ligne.partition(' ')[2]} » Que voulez-vous faire de {nom.capitalize()} ?",
+            "options": OPTIONS_CONFLIT}])
+        return "Le gardien demande au MJ : sa demande cite un élément sorti de l'histoire."
     try:
         _boucle_self_critique(etat, nature, cible, consigne)
     except (llm.BudgetDepasse, ErreurAgent) as erreur:
@@ -291,7 +304,14 @@ def _boucle_self_critique(etat, nature, cible, consigne):
 
 
 def _corriger(etat, arguments):
-    cible = _cible_ouverte(etat, arguments.get("cible"))
+    if not str(arguments.get("cible") or "").strip():  # le MJ a signalé l'erreur lui-même : le sujet devient une zone
+        sujet = str(arguments.get("sujet") or "").strip()
+        if not sujet:
+            raise ActionRefusee("Donner la cible, ou le sujet de la contradiction.")
+        etat.ajouter_zones([{"type": "contradiction", "titre": sujet, "resume": f"Signalé par le MJ : {etat.demande}",
+                             "sources": [], "priorite": "haute", "contraintes": [], "question_mj": None}])
+        arguments["cible"] = etat.zones[-1]["id"]
+    cible = _cible_ouverte(etat, arguments["cible"])
     if cible.get("type") != "contradiction":
         raise ActionRefusee(f"{cible['id']} n'est pas une contradiction : utiliser creer.")
     if "precision_mj" not in cible:  # le gardien ne choisit jamais lui-même la bonne version
@@ -305,7 +325,9 @@ def _corriger(etat, arguments):
     if len(refusees) >= MAX_PROPOSITIONS_PAR_SUJET:
         raise ActionRefusee("Trop de corrections refusées sur ce sujet : passer à autre chose.")
     precision = cible["precision_mj"] + "".join(f"\nCorrection refusée par le MJ : {p['raison_mj']}" for p in refusees)
-    return _proposer(etat, cible["id"], gardien.corriger(etat.campagne, cible, precision), [], None)
+    premiere, *suite = gardien.corriger(etat.campagne, cible, precision)
+    etat.corrections_en_file = [{"cible": cible["id"], "brouillon": b} for b in suite]
+    return _proposer(etat, cible["id"], premiere, [], None)
 
 
 def _proposer(etat, cible, brouillon, essais, avis):
@@ -406,6 +428,7 @@ def _repondre_validation(etat, reponse):
         raison = str(reponse.get("raison") or "").strip()
         if not raison:
             raise ReponseInvalide("Dites pourquoi vous refusez : la raison sert au prochain essai.")
+        etat.corrections_en_file = []
         espace_mj.retenir_refus(etat.campagne, proposition["nature"], proposition["titre"], raison)
         proposition.update(statut="refusee", decision_mj="refuser", raison_mj=raison)
         traces.tracer(MJ, "HUMAIN", f"Refusé : {proposition['titre']}. Raison : {raison}")
@@ -432,7 +455,8 @@ def _repondre_validation(etat, reponse):
         etat.cible(proposition["cible"])["statut"] = "traitee"
     traces.tracer(MJ, "HUMAIN", f"{'Validé' if decision == 'valider' else 'Modifié puis validé'} : "
                                 f"{proposition['titre']}, écrit dans {proposition['fichier']}")
-    return f"Le MJ a validé {proposition['id']}, écrite dans ses notes."
+    return (f"Le MJ a validé {proposition['id']} « {proposition['titre']} », écrite dans ses notes. "
+            "Si sa demande est satisfaite, terminer.")
 
 
 # --- Bilan ---------------------------------------------------------------------------------------

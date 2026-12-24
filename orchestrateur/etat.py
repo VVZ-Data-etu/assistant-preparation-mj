@@ -37,6 +37,7 @@ class EtatPreparation:
     dernier_resultat: str = ""          # ce que l'orchestrateur lit de l'étape précédente
     avertissements: list = field(default_factory=list)
     creation: dict | None = None        # boucle créateur / gardien en cours : essais, dernière version, dernier avis
+    corrections_en_file: list = field(default_factory=list)  # même erreur dans d'autres fichiers, à valider ensuite
     a_reprendre: dict | None = None     # action choisie mais pas finie : refaite sans nouvelle décision
     refus_de_suite: int = 0             # décisions impossibles à la suite, remis à 0 quand une action réussit
     tours_questions: int = 0            # discussions déjà ouvertes par l'analyste des joueurs

@@ -31,9 +31,11 @@ de jeu de rôle D&D 5e. Tu inventes UN seul élément, prêt à jouer, pour comb
   un mort reste mort, un banni reste banni.
 - Suis la consigne, les réponses du MJ et ses refus passés.
 - Recopie les noms propres lettre pour lettre. Ne cite jamais d'identifiant interne (Z1, J2, P1).
-- Rencontre seulement : choisis des monstres officiels avec tes outils (cherche par puissance, puis calcule
-  la difficulté du groupe complet, avant de répondre). N'écris jamais de statistiques de mémoire.
+- Rencontre seulement : appelle monstres_par_puissance une fois, avec plusieurs puissances. N'utilise QUE des
+  index lus dans son résultat, sans dépasser le nombre maximum, puis réponds. calculer_difficulte sert
+  si tu mélanges plusieurs sortes de monstres. N'écris jamais de statistiques de mémoire.
   Vise « moyenne » ou « difficile », jamais « mortelle » sauf demande du MJ.
+- Le titre et le texte parlent des monstres que tu as vraiment choisis.
 - Un personnage unique (démon, chef de culte) n'est pas dans les règles : prends un monstre officiel proche.
 - PNJ, lieu, intrigue : pas de combat chiffré, monstres reste vide.
 - Reste court : 150 mots au plus. Donne ce que le MJ peut utiliser à la table : qui ou quoi, ce que les
@@ -90,7 +92,7 @@ def creer(campagne, nature, cible=None, consigne="", demande_mj="", echanges=(),
         raise ErreurAgent(f"Nature inconnue : {nature!r}. Choix : {list(DOSSIERS)}")
     cles = ("titre", "contenu")
     agent = AgentEconome(nom=NOM, instructions=INSTRUCTIONS, outils=outils_regles(campagne) if nature == "rencontre" else [],
-                         max_iterations=4, max_tokens_contexte=6000, fin_valide=json_valide(*cles))
+                         max_iterations=3, max_tokens_contexte=6000, fin_valide=json_valide(*cles))
     reponse = lire_json(agent.run(_demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent,
                                           deja_valide)), cles)
     titre, contenu = str(reponse["titre"]).strip(), str(reponse["contenu"]).strip()
