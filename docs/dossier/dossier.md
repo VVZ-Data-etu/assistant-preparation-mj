@@ -96,7 +96,7 @@ Le système compte quatre agents et un orchestrateur. Aucun agent n'écrit dans 
 | **Analyste du monde** | Trouver les zones d'ombre et rédiger une fiche pour chacune, avec les contraintes à respecter | Model-Based : il se fait une image du monde (qui existe, où, vivant ou mort) et la compare aux textes | ReAct | Il lit tout au premier tour, puis cherche seulement ce qui lui semble douteux. |
 | **Analyste des joueurs** | Discuter avec le MJ, puis prédire ce que les joueurs vont tenter | Model-Based : il se représente ce que chaque joueur sait et veut | ReAct | La question à poser au MJ dépend de ce qu'il vient de lire dans les notes. |
 | **Créateur** | Combler une zone ou préparer une piste, en respectant la fiche de zone | Goal-Based : une zone à combler, sous contraintes | ReAct, producteur du Self-Critique | Il cherche un monstre, regarde ses statistiques, puis en change s'il ne convient pas au niveau du groupe. |
-| **Gardien** (du canon et des règles) | Accepter ou refuser une création, avec un retour précis ; rédiger la correction d'une contradiction une fois que le MJ a tranché | Model-Based : il compare la création à l'état connu du monde | Agentic RAG, critique du Self-Critique | Il décide lui-même quoi rechercher dans les notes selon les noms cités, et relance une recherche si le premier résultat ne suffit pas. |
+| **Gardien** (du canon et des règles) | Accepter ou refuser une création, avec un retour précis ; rédiger la correction d'une contradiction une fois que le MJ a tranché | Model-Based : il compare la création à l'état connu du monde | Critique du Self-Critique ; Agentic RAG en vérification complète | En vérification complète, il décide lui-même quoi rechercher dans les notes selon les noms cités, et relance une recherche si le premier résultat ne suffit pas. |
 
 **Ce qu'on perdrait en fusionnant**
 
@@ -150,7 +150,7 @@ Le système combine trois patterns.
 | Quel agent travaille ensuite, sur quelle zone, quand demander au MJ, quand s'arrêter | Orchestrateur (LLM) |
 | Que faire après un refus du MJ : nouvel essai, autre sujet, fin | Orchestrateur (LLM) |
 | Lancer le gardien après chaque création, relancer le créateur (3 essais au plus) | Code |
-| Vérification légère ou complète, selon qu'un élément connu des notes est cité | Code |
+| Niveau de vérification : refus par le code seul (sans LLM), légère, ou complète si un élément connu des notes est cité | Code |
 | Quelle version retenir pour une contradiction | MJ |
 | Écrire ou non dans les notes | MJ, puis code |
 | Plafonds de tokens, d'appels et de décisions | Code |
@@ -171,7 +171,7 @@ Demande de la démo (CU1), sur la campagne Brumeval.
 | 5 | Orchestrateur | Lit les zones, choisit celle de la forêt, lance le créateur | Fiche de zone et contraintes |
 | 6 | Créateur | Cherche dans l'API des monstres adaptés à 3 personnages de niveau 3, rédige une rencontre | Requêtes HTTP, puis proposition |
 | 7 | Code | Lance toujours le gardien. Choisit une vérification légère (règles et niveau) ou complète (avec les notes) si un élément connu est cité. | Proposition `P1` |
-| 8 | Gardien | Contrôle les règles et le niveau, recherche dans les notes les noms cités | Verdict et problèmes |
+| 8 | Gardien | Juge avec les statistiques et la difficulté fournies par le code, recherche dans les notes les noms cités | Verdict et problèmes |
 | 9 | Créateur | Si refus : corrige d'après les problèmes, 3 essais au plus | Nouvelle version |
 | 10 | MJ | Voit le texte exact, le fichier visé, la justification et les problèmes restants. Valide, modifie ou refuse avec une raison. | Réponse du MJ |
 | 11 | Code | Si validé ou modifié : écrit la note, l'ancienne version va dans l'historique. Si refusé : n'écrit rien et retient la raison. | Fichier, ou raison du refus |
@@ -387,7 +387,7 @@ Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre ind
 <!-- w: 34 20 20 26 -->
 | Piste | Agent concerné | Gain estimé | Effet sur la qualité |
 |---|---|---|---|
-| Réutiliser l'analyse tant que les notes n'ont pas changé (en place) | Analyste du monde | 100 % du coût de l'agent tant qu'aucune note n'est validée ; ensuite l'analyse est refaite | Faible : les priorités ont été fixées pour la demande précédente |
+| Réutiliser l'analyse tant que les notes n'ont pas changé (en place) | Analyste du monde | 100 % du coût de l'agent tant qu'aucune note n'a été validée entre-temps | Aucun : l'analyse ne dépend pas de la demande du MJ |
 | Modèle moins cher pour l'orchestrateur | Orchestrateur | 59 % en entrée, 82 % en sortie avec `gpt-oss-120b`, à tokens égaux | Risque de mauvais choix d'agent. [[À tester.]] |
 | Vérification légère quand aucun élément connu n'est cité (en place) | Gardien | [[à mesurer]] | Un lien non nommé avec les notes peut passer |
 | Plafond de contexte de l'analyste (en place) | Analyste du monde | [[à mesurer]] | Des zones peuvent être oubliées sur une longue campagne |
