@@ -97,7 +97,7 @@ class Base(unittest.TestCase):
         """Joue la réponse suivante prévue pour cet agent, après le contrôle de budget du vrai chat()."""
         llm._verifier_budget(agent)
         llm.JOURNAL.append({"demande": llm.demande_en_cours, "agent": agent, "prompt_tokens": 1000, "completion_tokens": 100})
-        self.recus.append((agent, messages[-1]["content"]))
+        self.recus.append((agent, "\n".join(str(m["content"]) for m in messages[1:])))
         reponse = self.reponses[agent].pop(0)
         if isinstance(reponse, BaseException):
             raise reponse
