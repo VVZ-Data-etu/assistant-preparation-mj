@@ -40,6 +40,8 @@ dit pourquoi ; rappeler `avancer` reprend l'action interrompue. `repondre` lève
 | `propositions` | créations et corrections (voir 4), avec `id` (`P1`...) |
 | `decisions` | décisions de l'orchestrateur : `{"numero", "outil", "arguments", "raison", "resultat", "refusee"}` (`refusee` : le code a bloqué l'action, ou l'agent a échoué) |
 | `a_reprendre` | action choisie mais pas finie (pause ou coupure) : refaite sans nouvelle décision |
+| `avertissements` | textes à montrer au MJ, ex. notes trop longues pour être toutes lues |
+| `creation` | boucle créateur / gardien en cours : les essais déjà payés survivent à une erreur |
 | `consommation` | `{"appels", "tokens"}` de cette préparation |
 
 ## 3. Les pauses : `etat.attente` et la réponse attendue
@@ -66,7 +68,7 @@ L'écriture n'existe que dans `repondre`. Aucun agent n'a d'outil d'écriture.
 | `titre`, `contenu`, `justification` | `contenu` est le Markdown qui sera écrit |
 | `fichier`, `mode` | où écrire, choisi par le code : `creer`, `ajouter`, ou `remplacer` (avec `ancien`, le passage remplacé) |
 | `monstres`, `difficulte` | `[{"index", "nombre"}]` et le calcul fait en code (`None` sans monstre) : `{"difficulte": "négligeable, facile, moyenne, difficile ou mortelle", "xp", "xp_ajuste", "seuils", "niveaux_pj"}` |
-| `avertissements` | textes à montrer au MJ, ex. API des règles en panne : monstres non vérifiés |
+| `avertissements` | textes à montrer au MJ : API des règles en panne, version non vérifiée par le gardien, passage à remplacer introuvable |
 | `essais` | un élément par version : `{"numero", "contenu", "verification", "verdict", "problemes"}` |
 | `problemes_restants` | non vide si le gardien refuse encore après 3 essais : **à montrer au MJ** |
 | `statut` | `attente_mj`, `validee`, `modifiee`, `refusee` |
@@ -89,7 +91,8 @@ def analyser(campagne, demande=None, echanges=None) -> dict
   s'arrête, pose les questions au MJ, puis rappelle `analyser` avec les échanges. Deux tours de
   questions au plus (compté en code) ; au dernier appel, les nouvelles questions sont ignorées.
 - Une prédiction : `{"titre", "resume", "joueurs": ["Brannoc"], "priorite": "haute | moyenne | basse",
-  "sources": [{"fichier", "extrait"}], "contraintes": ["..."]}`. Les `id` sont ajoutés par l'état.
+  "sources": [{"fichier", "extrait"}], "contraintes": ["..."], "cible": "le lieu, PNJ ou objet visé",
+  "fiche_mj": true}` (`fiche_mj` : le MJ a déjà une fiche sur la cible). Les `id` sont ajoutés par l'état.
 - Champs facultatifs du résultat : `alertes` (gardées dans l'état). Une source peut avoir
   `"fichier": "reponse_mj"` : une phrase du MJ, pas un fichier.
 - Une analyse ratée lève `agents.analyste_monde.ErreurAnalyse` ou laisse passer `ErreurLLM`.
@@ -111,7 +114,8 @@ def analyser(campagne, demande=None, echanges=None) -> dict
 
 La paire créateur / gardien est le pattern **Self-Critique** (un second agent critique). L'orchestrateur
 est un **Superviseur** qui lit un état partagé (**Blackboard**). Après 3 essais refusés, la proposition
-part au MJ avec `problemes_restants`. Budget dépassé : statut `arrete`, rien n'est perdu, rien n'est écrit.
+part au MJ avec `problemes_restants`. Budget dépassé pendant une création : la dernière version
+part au MJ avec ses problèmes restants ; sinon statut `arrete`. Dans tous les cas, rien n'est écrit.
 
 L'analyse du monde est réutilisée tant que les notes n'ont pas changé (empreinte des fichiers calculée
 en code) : une trace `INFO` « Analyse réutilisée » le signale, et l'appel ne coûte aucun token.

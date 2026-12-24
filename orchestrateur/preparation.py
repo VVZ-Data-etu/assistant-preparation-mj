@@ -41,6 +41,9 @@ BUDGET_TOKENS = 60_000            # remplacés par LLM_BUDGET_TOKENS et LLM_BUDG
 BUDGET_APPELS = 25
 
 MJ = "MJ"
+# avis utilisé quand le gardien n'a pas pu juger la dernière version (réponse illisible, budget atteint)
+NON_VERIFIEE = {"verdict": "non_verifie", "problemes": [], "difficulte": None,
+                "avertissements": ["Cette version n'a pas été vérifiée par le gardien : relisez-la avec attention."]}
 
 
 class ReponseInvalide(ValueError):
@@ -170,15 +173,18 @@ def _analyser_monde(etat, _):
     version = hashlib.sha256((analyste_monde.INSTRUCTIONS + llm.MODELE).encode()).hexdigest()[:6]
     fichier = RACINE_SORTIES / etat.campagne / "analyses" / f"monde_{espace_mj.empreinte(etat.campagne)}_{version}.json"
     if fichier.is_file():
-        zones = json.loads(fichier.read_text(encoding="utf-8"))
+        analyse = json.loads(fichier.read_text(encoding="utf-8"))
         traces.tracer(analyste_monde.NOM, "INFO", "Analyse réutilisée : les notes n'ont pas changé, aucun appel au modèle.")
     else:
-        zones = analyste_monde.analyser(etat.campagne)["zones"]
+        analyse = analyste_monde.analyser(etat.campagne)
         fichier.parent.mkdir(parents=True, exist_ok=True)
-        fichier.write_text(json.dumps(zones, ensure_ascii=False, indent=2), encoding="utf-8")
-    etat.ajouter_zones(zones)
+        fichier.write_text(json.dumps(analyse, ensure_ascii=False, indent=2), encoding="utf-8")
+    etat.ajouter_zones(analyse["zones"])
+    if analyse.get("lectures_coupees"):
+        etat.avertissements.append("Notes trop longues, l'analyste du monde n'a pas tout lu : "
+                                   + ", ".join(analyse["lectures_coupees"]))
     etat.monde_analyse = True
-    return f"{len(zones)} zones d'ombre trouvées."
+    return f"{len(etat.zones)} zones d'ombre trouvées."
 
 
 def _analyser_joueurs(etat, _):
@@ -205,6 +211,8 @@ def _creer(etat, arguments):
     if nature not in createur.DOSSIERS:
         raise ActionRefusee(f"Nature inconnue : {nature!r}. Choix : {', '.join(createur.DOSSIERS)}.")
     identifiant = str(arguments.get("cible") or "").strip()
+    if etat.choix_mj == []:
+        raise ActionRefusee("Le MJ n'a rien choisi de préparer : terminer.")
     cible = _cible_ouverte(etat, identifiant) if identifiant else None
     if cible and cible.get("type") == "contradiction":
         raise ActionRefusee(f"{cible['id']} est une contradiction : utiliser corriger_contradiction.")
@@ -214,23 +222,49 @@ def _creer(etat, arguments):
     if len(refusees) >= MAX_PROPOSITIONS_PAR_SUJET:
         raise ActionRefusee(f"Le MJ a déjà refusé {len(refusees)} propositions sur ce sujet : passer à autre chose.")
 
-    precedent = None
-    if deja and deja[-1]["statut"] == "refusee":
-        precedent = {"titre": deja[-1]["titre"], "contenu": deja[-1]["contenu"],
-                     "reproches": [f"Refusé par le MJ : {deja[-1]['raison_mj']}"]}
-    essais, avis = [], None
-    for numero in range(1, MAX_ESSAIS + 1):
-        brouillon = createur.creer(etat.campagne, nature, cible, consigne, etat.demande, etat.echanges, precedent)
+    if etat.creation is None:  # sinon : reprise après une erreur, les essais déjà payés sont gardés
+        precedent = None
+        if deja and deja[-1]["statut"] == "refusee":
+            precedent = {"titre": deja[-1]["titre"], "contenu": deja[-1]["contenu"],
+                         "reproches": [f"Refusé par le MJ : {deja[-1]['raison_mj']}"]}
+        etat.creation = {"essais": [], "precedent": precedent, "brouillon": None, "avis": None}
+    try:
+        _boucle_self_critique(etat, nature, cible, consigne)
+    except (llm.BudgetDepasse, ErreurAgent) as erreur:
+        # il ne se passera plus rien d'utile : le MJ voit la dernière version, avec ce qui lui manque
+        if etat.creation["brouillon"] is None:
+            etat.creation = None
+            raise
+        traces.tracer(superviseur.NOM, "INFO", f"Boucle interrompue ({erreur}) : la dernière version part au MJ.")
+    creation, etat.creation = etat.creation, None
+    return _proposer(etat, cle, creation["brouillon"], creation["essais"], creation["avis"] or NON_VERIFIEE)
+
+
+def _boucle_self_critique(etat, nature, cible, consigne):
+    """Créateur puis gardien, MAX_ESSAIS fois au plus. Chaque étape payée est enregistrée dans etat.creation."""
+    creation = etat.creation
+    while True:
+        if creation["brouillon"] is None or creation["avis"]:
+            nouveau = createur.creer(etat.campagne, nature, cible, consigne, etat.demande, etat.echanges,
+                                     creation["precedent"])
+            creation.update(brouillon=nouveau, avis=None)
+            etat.enregistrer()
+        brouillon = creation["brouillon"]
         avis = gardien.verifier(etat.campagne, brouillon, cible, etat.demande, etat.echanges)
-        essais.append({"numero": numero, "titre": brouillon["titre"], "contenu": brouillon["contenu"],
-                       "verification": avis["verification"], "verdict": avis["verdict"], "problemes": avis["problemes"]})
+        numero = len(creation["essais"]) + 1
+        creation["essais"].append({"numero": numero, "titre": brouillon["titre"], "contenu": brouillon["contenu"],
+                                   "verification": avis["verification"], "verdict": avis["verdict"],
+                                   "problemes": avis["problemes"]})
+        creation["avis"] = avis
+        creation["precedent"] = {"titre": brouillon["titre"], "contenu": brouillon["contenu"],
+                                 "reproches": [f"{p['explication']} {p['correction']}".strip() for p in avis["problemes"]]}
+        etat.enregistrer()
         if avis["verdict"] == "accepte":
-            break
+            return
         traces.tracer(gardien.NOM, "INFO", f"Essai {numero} sur {MAX_ESSAIS} refusé : "
                                            + " ; ".join(p["explication"] for p in avis["problemes"]))
-        precedent = {"titre": brouillon["titre"], "contenu": brouillon["contenu"],
-                     "reproches": [f"{p['explication']} {p['correction']}".strip() for p in avis["problemes"]]}
-    return _proposer(etat, cle, brouillon, essais, avis)
+        if numero >= MAX_ESSAIS:
+            return
 
 
 def _corriger(etat, arguments):
@@ -253,11 +287,10 @@ def _corriger(etat, arguments):
 
 def _proposer(etat, cible, brouillon, essais, avis):
     """Toute création ou correction finit ici : elle attend le MJ, quoi que dise l'orchestrateur."""
-    accepte = avis is None or avis["verdict"] == "accepte"
     proposition = etat.ajouter_proposition({
         "cible": cible, **brouillon, "difficulte": avis and avis["difficulte"],
-        "avertissements": avis["avertissements"] if avis else [], "essais": essais,
-        "problemes_restants": [] if accepte else avis["problemes"],
+        "avertissements": brouillon.pop("avertissements", []) + (avis["avertissements"] if avis else []),
+        "essais": essais, "problemes_restants": avis["problemes"] if avis else [],
         "statut": "attente_mj", "decision_mj": None, "raison_mj": None})
     _attendre(etat, "validation", proposition_id=proposition["id"])
     return f"{proposition['id']} « {proposition['titre']} » attend la validation du MJ."
