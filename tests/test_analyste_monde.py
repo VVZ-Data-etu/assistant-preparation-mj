@@ -82,6 +82,11 @@ class TestOutils(unittest.TestCase):
             self.assertEqual(schema["function"]["parameters"]["required"], [])  # Groq ne refuse pas l'appel
             self.assertIn("erreur", fonction())                                  # le modèle reçoit l'erreur
 
+    def test_citation_fiche_json(self):
+        """Le modèle voit une fiche sous la forme « cle : valeur » : un extrait copié ainsi est accepté."""
+        self.assertTrue(citation_trouvee("brumeval", "joueurs/brannoc_fiche.json",
+                                         "objectif : retrouver la trace de son frère disparu"))
+
     def test_noms_sans_fiche(self):
         noms = detecter_noms_sans_fiche("brumeval")["candidats"]
         for attendu in ["Maëlle", "Tomas", "Garet", "Brunesève"]:
@@ -123,8 +128,11 @@ class TestAnalyste(unittest.TestCase):
         agent.max_tokens_contexte = 10      # plafond minuscule : dès le 1er appel
         with mock.patch("agents.agent_econome.chat", espion):
             reponse = agent.run("test")
-        self.assertEqual(outils_recus, [None])
-        self.assertEqual(faux.vus[-1]["content"], analyste_monde_consigne())
+        # 1er appel sans outils ; le faux modèle tente quand même un outil (réponse vide) :
+        # une seule nouvelle demande, toujours sans outils, qui rend le JSON
+        self.assertEqual(outils_recus, [None, None])
+        self.assertTrue(faux.vus[-1]["content"].endswith(analyste_monde_consigne()))
+        self.assertIn('"zones"', reponse)
 
     def test_reponse_coupee(self):
         """Réponse coupée en plein milieu : les zones complètes sont gardées, sans nouvel appel."""
@@ -136,11 +144,34 @@ class TestAnalyste(unittest.TestCase):
         self.assertTrue(resultat["reponse_coupee"])
         self.assertEqual([z["titre"] for z in resultat["zones"]], ["La vieille Maëlle", "Le baron : vivant ou mort ?"])
 
-    def test_json_illisible_repare(self):
-        with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content="pas du json", tool_calls=None)), \
+    def test_outil_invente_reessaye(self):
+        """Erreur 400 de Groq pour un outil inventé : l'appel est refait au lieu d'arrêter l'analyse."""
+        from common.llm import ErreurLLM
+        reponses = [ErreurLLM("tool call validation failed: attempted to call tool 'lire_docker'", code="400"),
+                    SimpleNamespace(content=json.dumps(REPONSE_FINALE, ensure_ascii=False), tool_calls=None)]
+        def modele(*a, **k):
+            r = reponses.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            return r
+        with mock.patch("agents.agent_econome.chat", modele):
+            self.assertEqual(len(analyste_monde.analyser("brumeval")["zones"]), 3)
+
+    def test_sans_json_echoue(self):
+        """Pas de JSON (ex. appel d'outil écrit en texte) : une nouvelle demande, puis une erreur claire."""
+        appels = []
+        def modele(messages, tools=None, **kw):
+            appels.append(tools)
+            return SimpleNamespace(content="<tool_call><function=chercher>", tool_calls=None)
+        with mock.patch("agents.agent_econome.chat", modele):
+            with self.assertRaises(analyste_monde.ErreurAnalyse):
+                analyste_monde.analyser("les_saules")
+        self.assertEqual(len(appels), 2)
+
+    def test_json_casse_repare(self):
+        with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content='{"zones": [oups', tool_calls=None)), \
              mock.patch("agents.analyste_monde.chat", lambda *a, **k: SimpleNamespace(content='{"zones": []}', tool_calls=None)):
             self.assertEqual(analyste_monde.analyser("les_saules")["zones"], [])
-
 
 if __name__ == "__main__":
     unittest.main()
