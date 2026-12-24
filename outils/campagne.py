@@ -51,20 +51,23 @@ def autorise(chemin_relatif):
     return False
 
 
-def fichiers_autorises(campagne, dossier=None):
+# Les fonctions ci-dessous prennent un paramètre `droit` : la fonction qui dit si un chemin est
+# lisible. Par défaut, celle de l'analyste du monde ; l'analyste des joueurs donne la sienne.
+
+def fichiers_autorises(campagne, dossier=None, droit=autorise):
     """Liste triée des chemins relatifs lisibles (dans un dossier logique ou partout)."""
     base = dossier_campagne(campagne)
     chemins = sorted(p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file())
-    chemins = [c for c in chemins if autorise(c)]
+    chemins = [c for c in chemins if droit(c)]
     if dossier:
         prefixe = DOSSIERS[dossier] + "/"
         chemins = [c for c in chemins if c.startswith(prefixe)]
     return chemins
 
 
-def _lire(campagne, chemin_relatif):
-    if not autorise(chemin_relatif):
-        raise PermissionError(f"Lecture refusée : {chemin_relatif} (hors des notes du MJ, du journal et des fiches).")
+def _lire(campagne, chemin_relatif, droit=autorise):
+    if not droit(chemin_relatif):
+        raise PermissionError(f"Lecture refusée : {chemin_relatif} (hors des fichiers permis à cet agent).")
     fichier = dossier_campagne(campagne) / chemin_relatif
     if not fichier.is_file():
         raise FileNotFoundError(f"Fichier introuvable : {chemin_relatif}")
@@ -171,10 +174,16 @@ def citation_trouvee(campagne, chemin, extrait):
         return False
     try:
         # le texte tel que le modèle l'a vu (fiches JSON : « cle : valeur ») et le fichier brut
-        contenu = normaliser(texte_utile(campagne, chemin) + "\n" + _lire(campagne, chemin))
+        contenu = texte_utile(campagne, chemin) + "\n" + _lire(campagne, chemin)
     except (PermissionError, FileNotFoundError):
         return False
-    morceau = normaliser(extrait).strip(" .\"'…")
+    return extrait_present(extrait, contenu)
+
+
+def extrait_present(extrait, contenu):
+    """True si `extrait` figure mot pour mot dans `contenu` (majuscules, accents et guillemets ignorés)."""
+    contenu = normaliser(contenu)
+    morceau = normaliser(extrait or "").strip(" .\"'…")
     # un extrait coupé par « ... » est accepté si chacun de ses morceaux est présent
     morceaux = [m.strip(" .\"'") for m in re.split(r"\.\.\.|…", morceau) if m.strip(" .\"'")]
     return bool(morceaux) and all(m in contenu for m in morceaux)
@@ -199,11 +208,11 @@ _MOT_NOM = r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’]+(?:-[A-ZÀ-ÖØ-Þa-zà-öø-ÿ]
 _NOM = re.compile(rf"{_MOT_NOM}(?:\s+(?:de|du|des|d'|la|le)?\s*{_MOT_NOM})*")
 
 
-def texte_utile(campagne, chemin):
+def texte_utile(campagne, chemin, droit=autorise):
     """Contenu d'un fichier tel que montré au modèle. Pour une fiche de personnage (JSON),
     seulement les champs texte (nom, espèce, classe, objectif...) : les statistiques ne disent
     rien du monde et coûtent des tokens."""
-    contenu = _lire(campagne, chemin).strip()
+    contenu = _lire(campagne, chemin, droit).strip()
     if chemin.endswith(".json"):
         try:
             donnees = json.loads(contenu)

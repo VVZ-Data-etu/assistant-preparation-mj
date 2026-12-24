@@ -61,3 +61,19 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Décision** : `AgentEconome` (agents/agent_econome.py) reprend la boucle du kit et estime la taille du contexte avant chaque appel ; au-delà de 5 000 tokens, ou au 4e tour, l'appel part sans outils avec la consigne de conclure. Les sorties d'outils sont compactées (fiches sans statistiques, noms sans fiche en « fichier:ligne », 15 résultats de recherche au plus). Après une erreur 429, on attend jusqu'à 2 minutes.
 - **Écarté** : changer de modèle ou payer (on garde la stack conseillée) ; modifier `common/` (le kit reste tel quel).
 - **Question gênante** : « Votre agent peut-il rater des zones parce qu'il est coupé ? » → Oui, c'est un compromis coût/qualité mesuré : la mesure donne le score avec ce plafond, et le plafond se règle en un paramètre si on passe à une offre payante.
+
+## D9 · Analyste des joueurs : une discussion qui s'arrête et reprend (24/12/2026)
+
+- **Décision** : l'analyste des joueurs est un agent Model-Based en boucle ReAct. Il lit les notes et les fiches des joueurs et le journal, pose 1 à 3 questions au MJ, puis prédit ce que les joueurs vont tenter. L'agent ne garde rien en mémoire entre deux tours : il rend ses questions et s'arrête, l'orchestrateur garde les échanges dans l'état partagé et le rappelle avec les réponses.
+- **Écarté** : un outil « demander au MJ » qui attend la réponse au milieu de la boucle (Streamlit relance le script à chaque clic, l'attente serait perdue) ; prédire sans rien demander (l'agent ne peut pas savoir qu'un joueur sera absent).
+- **En code, pas dans le prompt** : une prédiction doit citer un extrait retrouvé mot pour mot (note, fiche, journal ou réponse du MJ) et un joueur qui existe, sinon elle est rejetée ; si le MJ ne répond à rien, il n'est plus questionné ; à la reprise, le code remet lui-même les lectures dans la demande, ce qui économise un appel au LLM.
+- **Il ne lit pas les notes du MJ** : il doit raisonner avec ce que les joueurs savent. Le code lui ajoute seulement l'information « le MJ a déjà une fiche sur cette cible : oui ou non ».
+- **Ce qui casserait si on changeait** : fusionné avec l'analyste du monde, il connaîtrait les secrets du MJ et prédirait des actions que les joueurs n'ont aucune raison de tenter.
+- **Question gênante** : « Comment prouvez-vous qu'une prédiction est juste ? » → On ne peut pas : seul le jeu le dira. On prouve qu'elle s'appuie sur un fait réel (citation vérifiée) et on compare aux projets écrits dans nos campagnes de test. Une prédiction hors liste est affichée « à relire », pas comptée fausse.
+
+## D10 · Notes des joueurs : un contenu non fiable (24/12/2026)
+
+- **Constat** : un joueur peut écrire dans ses notes une consigne pour l'IA, ou un faux « c'est convenu avec le MJ », et obtenir un objet dans la préparation.
+- **Décision, quatre couches** : (1) le code retire les lignes qui ressemblent à un ordre donné à une IA et les montre au MJ ; (2) le reste est encadré par des balises et le prompt dit que c'est une donnée ; (3) l'agent n'a que des outils de lecture, seuls les champs prévus sortent, raccourcis, et les contraintes transmises au créateur sont écrites par le code ; (4) rien n'est écrit dans les notes sans la validation du MJ.
+- **Écarté** : se fier au filtre seul (une attaque bien tournée ne contient aucun mot suspect, voir `donnees/injections/subtile.md`) ; ne pas lire les notes des joueurs (on perd la raison d'être de l'agent).
+- **Question gênante** : « Votre filtre est contournable ? » → Oui, et c'est prévu : il n'arrête que les attaques évidentes. Un titre ou un résumé influencé par une note peut encore passer. La dernière barrière est le MJ, qui voit la source de chaque prédiction.
