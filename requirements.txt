@@ -3,4 +3,4 @@ openai>=1.40        # client compatible OpenAI (Groq, Ollama...)
 python-dotenv>=1.0  # lecture du fichier .env
 rich>=13.0          # traces colorées dans le terminal
 requests>=2.31      # appels HTTP (API des règles dnd5eapi.co)
-streamlit>=1.69     # interface web
+streamlit>=1.65     # interface web
