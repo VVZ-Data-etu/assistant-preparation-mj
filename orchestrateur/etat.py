@@ -28,13 +28,17 @@ class EtatPreparation:
     attente: dict | None = None
     zones: list = field(default_factory=list)
     predictions: list = field(default_factory=list)
+    alertes: list = field(default_factory=list)
     echanges: list = field(default_factory=list)
     choix_mj: list | None = None
     propositions: list = field(default_factory=list)
     decisions: list = field(default_factory=list)
     consommation: dict = field(default_factory=lambda: {"appels": 0, "tokens": 0})
     dernier_resultat: str = ""          # ce que l'orchestrateur lit de l'étape précédente
-    analyses_faites: list = field(default_factory=list)
+    a_reprendre: dict | None = None     # action choisie mais pas finie : refaite sans nouvelle décision
+    tours_questions: int = 0            # discussions déjà ouvertes par l'analyste des joueurs
+    monde_analyse: bool = False
+    joueurs_analyses: bool = False
     cree_le: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     # --- Poser des résultats sur le tableau ---
@@ -72,7 +76,10 @@ class EtatPreparation:
 
     def enregistrer(self):
         self.fichier.parent.mkdir(parents=True, exist_ok=True)
-        self.fichier.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
+        # écriture dans un fichier provisoire puis échange : un arrêt en plein milieu ne casse pas l'état
+        provisoire = self.fichier.with_suffix(".tmp")
+        provisoire.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
+        provisoire.replace(self.fichier)
 
 
 def _dossier(campagne):
