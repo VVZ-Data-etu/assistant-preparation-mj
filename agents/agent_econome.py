@@ -37,10 +37,14 @@ def chat_avec_reessai(messages, tools, agent):
                 raise ErreurLLM(f"Erreur {erreur.status_code} du fournisseur : {erreur.message}",
                                 code=str(erreur.status_code)) from None
         except ErreurLLM as erreur:
-            refus_outil = erreur.code == "400" and "tool call validation failed" in str(erreur)
+            refus_outil = erreur.code == "400" and any(
+                m in str(erreur) for m in ("tool call validation failed", "model called a tool"))
             if not refus_outil or essai == ESSAIS_APPEL_OUTIL_REFUSE - 1:
                 raise
             traces.tracer(agent, "INFO", "Appel d'outil invalide refusé par Groq (erreur 400) : nouvel essai.")
+            # refaire la même requête redonne souvent la même erreur : on rappelle les outils permis
+            noms = ", ".join(o["function"]["name"] for o in tools or []) or "aucun, réponds directement"
+            messages = [*messages, {"role": "user", "content": f"Outils permis maintenant : {noms}."}]
 
 
 def estimer_tokens(messages):

@@ -18,7 +18,14 @@ _appeler_du_kit = llm._appeler
 def _appeler(parametres, agent):
     if "gpt-oss" in parametres["model"]:
         parametres = {**parametres, "reasoning_effort": "low"}
-    return _appeler_du_kit(parametres, agent)
+    try:
+        return _appeler_du_kit(parametres, agent)
+    except llm.ErreurLLM as erreur:
+        # le kit dit « attendez une minute », ce qui est faux quand c'est le quota du JOUR qui est atteint
+        if "per day" in str(erreur.__context__):
+            raise llm.ErreurLLM(f"Quota du jour atteint pour {parametres['model']}. Reprenez dans quelques heures, "
+                                "la préparation est enregistrée.", code="429") from None
+        raise
 
 
 def appliquer():
