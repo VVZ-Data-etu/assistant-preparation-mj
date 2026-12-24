@@ -195,7 +195,8 @@ def afficher_avis_du_gardien(p):
         afficher_problemes(p["problemes_restants"])
     elif not p["avertissements"]:  # un avertissement veut dire que la vérification n'est pas complète
         st.success("Le gardien accepte cette version.")
-    afficher_essais(p["essais"])
+    if p["essais"]:
+        afficher_essais(p["essais"])
 
 
 def afficher_essais(essais):
@@ -303,6 +304,8 @@ with colonne_fil:
             continuer()
             st.rerun()
     elif etat.statut == "attente_mj":
+        for avertissement in etat.avertissements:
+            st.warning(propre(avertissement))
         for alerte in etat.alertes:
             st.warning(f"Passage suspect dans {alerte['fichier']}, à vérifier : « {propre(alerte['texte'])} »")
         attente = etat.attente
