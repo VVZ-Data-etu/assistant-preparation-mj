@@ -5,7 +5,9 @@ AppTest (fourni par Streamlit) exécute app.py et clique sur ses boutons.
 Lancer :  python -m unittest discover tests
 """
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -16,7 +18,8 @@ RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
 from interface import simulation
-from interface.panneau import court, totaux_par_agent
+from interface.panneau import court, phrase, relire, totaux_par_agent
+from orchestrateur import etat as module_etat
 
 
 class TestParcoursDuMJ(unittest.TestCase):
@@ -80,6 +83,38 @@ class TestParcoursDuMJ(unittest.TestCase):
         self.assertEqual(totaux["Analyste du monde"], {"appels": 2, "entree": 10600, "sortie": 810})
         affiche = {m.label: m.value for m in self.page.metric}
         self.assertEqual(affiche["Tokens entrée"], f"{sum(t['entree'] for t in totaux.values()):,}".replace(",", " "))
+
+
+class TestPreparationEnregistree(unittest.TestCase):
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        patch = mock.patch.object(module_etat, "RACINE_SORTIES", Path(dossier.name))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_rouvrir_une_copie_garde_les_traces_et_l_original(self):
+        page = AppTest.from_file(str(RACINE / "app.py"), default_timeout=20).run()
+        original = module_etat.EtatPreparation(id="0123abcd", campagne=page.selectbox[0].value, demande="la forêt")
+        original.enregistrer()
+        trace = {"heure": "10:00:00", "agent": "Orchestrateur", "type": "DÉCISION", "texte": "createur"}
+        original.fichier.with_suffix(".traces.jsonl").write_text(json.dumps(trace) + "\n", encoding="utf-8")
+        avant = original.fichier.read_text(encoding="utf-8")
+
+        page.run()
+        next(b for b in page.button if b.label == "Rouvrir une copie").click().run()
+        self.assertFalse(page.exception)
+        copie = page.session_state["etat"]
+        self.assertNotEqual(copie.id, original.id)
+        self.assertEqual(copie.demande, "la forêt")
+        self.assertEqual(page.session_state["traces"], [trace])
+        self.assertEqual(relire(copie.fichier.with_suffix(".traces.jsonl")), [trace])
+        self.assertEqual(original.fichier.read_text(encoding="utf-8"), avant)
+
+    def test_une_attente_429_est_expliquee(self):
+        evt = {"agent": "Gardien", "type": "INFO",
+               "texte": "Erreur 429 (trop de requêtes) : nouvelle tentative dans 30 s..."}
+        self.assertEqual(phrase(evt), "**Gardien** attend 30 s : limite de Groq par minute (429)")
 
 
 class TestTexteDuLLM(unittest.TestCase):

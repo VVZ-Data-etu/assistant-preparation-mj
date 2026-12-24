@@ -5,11 +5,11 @@ common/traces.py appelle Panneau.recevoir() à CHAQUE événement (definir_ecout
 le panneau « en direct » : on redessine les zones pendant que les agents tournent.
 """
 
+import json
+import re
 import threading
 
 import streamlit as st
-
-from common import llm
 
 PRIX_ENTREE, PRIX_SORTIE = 0.80, 4.00  # $ par million de tokens, les mêmes que common/llm.py (resume_couts)
 COULEURS = ["blue", "green", "orange", "violet", "red", "gray"]
@@ -43,17 +43,20 @@ def totaux_par_agent(evenements):
     return totaux
 
 
-def evenements_enregistres(identifiant):
-    """Les appels au modèle d'une ancienne préparation, relus dans traces.jsonl pour garder le bon cumul."""
-    return [{"heure": e["horodatage"][11:19], "agent": e["agent"], "type": "LLM", "texte": "",
-             "prompt_tokens": e["prompt_tokens"], "completion_tokens": e["completion_tokens"]}
-            for e in llm.lire_traces() if e["demande"] == identifiant and "erreur" not in e]
+def relire(fichier):
+    """Toutes les traces d'une préparation enregistrée : décisions, tokens et attentes restent visibles."""
+    if not fichier.exists():
+        return []
+    return [json.loads(ligne) for ligne in fichier.read_text(encoding="utf-8").splitlines()]
 
 
 def phrase(evt):
     """Traduit une trace en phrase pour le MJ, ou None si elle ne l'intéresse pas."""
     if evt["type"] == "DÉCISION":
         return f"**{evt['agent']}** choisit la suite : {court(evt.get('raison') or evt['texte'])}"
+    if evt["type"] == "INFO" and "429" in evt["texte"]:  # l'offre gratuite de Groq limite les tokens par minute
+        duree = re.search(r"dans (\d+) s", evt["texte"])
+        return f"**{evt['agent']}** attend {duree[1] + ' s' if duree else 'un peu'} : limite de Groq par minute (429)"
     if evt["type"] == "ACTION" and evt.get("outil") in PHRASES:
         return f"**{evt['agent']}** {PHRASES[evt['outil']]}"
     if evt["type"] == "RÉPONSE" and evt["agent"] != "Orchestrateur":
@@ -71,9 +74,11 @@ def activite(evenements):
 
 
 class Panneau:
-    def __init__(self, evenements):
-        """evenements : la liste gardée dans st.session_state, complétée à chaque trace reçue."""
+    def __init__(self, evenements, fichier=None):
+        """evenements : la liste gardée dans st.session_state, complétée à chaque trace reçue.
+        fichier : (facultatif) où enregistrer les traces, pour les retrouver en rouvrant la préparation."""
         self.evenements = evenements
+        self.fichier = fichier
         self.execution = threading.get_ident()  # Streamlit exécute chaque page dans son propre fil
         self.boite_etapes = None  # st.status du fil de discussion, présent seulement pendant le travail
         st.subheader("Agents en direct")
@@ -88,6 +93,10 @@ class Panneau:
         if threading.get_ident() != self.execution:
             st.stop()  # trace d'une ancienne page (rechargée ou fermée) : ses agents s'arrêtent ici
         self.evenements.append(evt)
+        if self.fichier:
+            self.fichier.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.fichier, "a", encoding="utf-8") as sortie:
+                sortie.write(json.dumps(evt, ensure_ascii=False, default=str) + "\n")
         self.dessiner(en_cours=True)
         texte = phrase(evt)
         if texte and self.boite_etapes:

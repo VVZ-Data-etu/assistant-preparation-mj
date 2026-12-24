@@ -14,11 +14,15 @@ st.session_state, et le système ne bloque jamais en attendant le MJ (docs/contr
 Inspiré de code/template_projet/app.py (kit du cours).
 """
 
+import dataclasses
+import shutil
+import uuid
+
 import streamlit as st
 
 from common import llm, traces
 from interface import simulation
-from interface.panneau import Panneau, evenements_enregistres, propre
+from interface.panneau import Panneau, propre, relire
 from orchestrateur import espace_mj, preparation
 from outils import reglages_llm
 
@@ -66,12 +70,25 @@ def recommencer():
     memoire.fil, memoire.traces, memoire.etat, memoire.travail = [], [], None, None
 
 
-def reprendre(identifiant):
-    """Rouvre une préparation enregistrée, par exemple après avoir fermé la page."""
+def fichier_traces(etat):
+    """Les traces sont rangées à côté de l'état de la préparation."""
+    return etat.fichier.with_suffix(".traces.jsonl")
+
+
+def reprendre(identifiant, en_copie=False):
+    """Rouvre une préparation enregistrée, par exemple après avoir fermé la page.
+    en_copie : travaille sur un double, l'original reste intact (pour répéter une démo)."""
     recommencer()
-    memoire.etat = systeme.charger(campagne, identifiant)
-    memoire.traces = evenements_enregistres(identifiant)
-    dire("user", propre(memoire.etat.demande))
+    etat = systeme.charger(campagne, identifiant)
+    if en_copie:
+        original = fichier_traces(etat)
+        etat = dataclasses.replace(etat, id=uuid.uuid4().hex[:8])
+        etat.enregistrer()
+        if original.exists():
+            shutil.copyfile(original, fichier_traces(etat))
+    memoire.etat = etat
+    memoire.traces = relire(fichier_traces(etat))
+    dire("user", propre(etat.demande))
     dire("assistant", "Préparation rouverte là où elle s'était arrêtée.")
 
 
@@ -104,6 +121,9 @@ with st.sidebar:
         choisie = st.selectbox("Préparations enregistrées", enregistrees,
                                format_func=lambda i: f"{enregistrees[i]['cree_le'][5:16]} {enregistrees[i]['demande']}")
         st.button("Rouvrir", on_click=reprendre, args=(choisie,), width="stretch")
+        if not simule:
+            st.button("Rouvrir une copie", on_click=reprendre, args=(choisie, True), width="stretch",
+                      help="L'original reste intact : utile pour répéter une démo.")
 
     with st.expander("Lire les notes de la campagne"):
         notes = espace_mj.fichiers(campagne)
@@ -221,7 +241,7 @@ if probleme:
 
 colonne_fil, colonne_panneau = st.columns([5, 4], gap="large")
 with colonne_panneau:
-    panneau = Panneau(memoire.traces)
+    panneau = Panneau(memoire.traces, fichier_traces(memoire.etat) if memoire.etat and not simule else None)
 traces.definir_ecouteur(panneau.recevoir)
 
 with colonne_fil:
