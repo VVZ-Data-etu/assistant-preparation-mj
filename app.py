@@ -250,7 +250,7 @@ def afficher_validation(p):
 
         else:
             st.caption("Le titre est ajouté au-dessus du texte.")
-        contenu = st.text_area("Texte à écrire (modifiable)", p["contenu"], height=280, key=f"contenu_{p['id']}")
+        contenu = st.text_area("Texte à écrire (modifiable)", p["contenu"], height="content", key=f"contenu_{p['id']}")
         raison = st.text_input("Si vous refusez, pourquoi ?", key=f"raison_{p['id']}").strip()
         modifie = contenu != p["contenu"]
         col_valider, col_refuser = st.columns(2)
