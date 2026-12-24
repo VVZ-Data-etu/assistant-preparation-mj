@@ -1,6 +1,6 @@
 # 4. Modélisation CMMN
 
-Le système est décrit par un seul case, « Préparer la prochaine séance de jeu de rôle », en deux diagrammes. Le premier montre tout le dossier. Le second ouvre le stage « Préparer une proposition ». Les sentries sont numérotées sans doublon d'un diagramme à l'autre (S1 à S14, puis S15 à S27).
+Le système est décrit par un seul case, « Préparer la prochaine séance de jeu de rôle », en deux diagrammes. Le premier montre tout le dossier. Le second ouvre le stage « Préparer une proposition ». Les sentries sont numérotées sans doublon d'un diagramme à l'autre (S1 à S14, puis S15 à S30).
 
 ## 4.1 Diagrammes
 
@@ -67,15 +67,16 @@ Sauf mention, les fonctions sont dans `orchestrateur/preparation.py`. Tous les �
 | Choisir les sujets à préparer | Human task discrétionnaire | Pause de type « choix » | `_faire_choisir_mj`, `_repondre_choix` |
 | Préparer une proposition | Stage discrétionnaire, # | Actions `creer` et `corriger_contradiction` | `_creer`, `_corriger` |
 | Créateur | Task «agent», # | Agent | `agents/createur.py`, `creer` |
-| Contrôler en code | Task, # | Règles sans LLM | `agents/gardien.py`, `_controle_code` et `verifier` |
+| Contrôler en code | Task, # | Règles sans LLM : longueur, monstre inconnu, difficulté mortelle non demandée, nom mal recopié | `agents/gardien.py`, `controle_code` et `verifier` |
 | Gardien : vérifie | Task «agent», # | Agent (Self-Critique) | `agents/gardien.py`, `verifier` |
 | Dire quelle version est la bonne | Human task | Pause de type « question » | `_corriger`, `_repondre_question` |
-| Gardien : rédige la correction | Task «agent» | Agent | `agents/gardien.py`, `corriger` |
+| Trancher entre ma demande et mes notes | Human task | Pause de type « question », lancée par le code : mort ou banni cité dans la demande, ou problème que le Gardien attribue à la demande | `_creer`, `_boucle_self_critique`, `_repondre_question` |
+| Gardien : rédige la correction | Task «agent» | Agent ; une correction par fichier, 3 au plus | `agents/gardien.py`, `corriger` |
 | Essais terminés sans accord | Event listener | 3e version refusée, ou budget dépassé pendant les essais | `_boucle_self_critique`, `MAX_ESSAIS`, `_creer` |
-| Valider, modifier ou refuser | Human task | Pause de type « validation » | `_proposer`, `_repondre_validation` |
+| Valider, modifier ou refuser | Human task, # | Pause de type « validation » | `_proposer`, `_repondre_validation` |
 | Écrire dans les notes ; Retenir la raison | Tasks | Seuls points d'écriture | `outils/espace_mj.py`, `ecrire` et `retenir_refus` |
 | Zones repérées ; Proposition acceptée ; Proposition traitée | Milestones | `monde_analyse` et zones non vides ; `statut` de la proposition ou de la zone | `orchestrateur/etat.py` |
-| Budget dépassé ou LLM en panne | Event listener | Plafonds de tokens, d'appels et de décisions ; erreur du LLM | `avancer`, `_arreter` |
+| Budget dépassé ou LLM en panne | Event listener | Plafonds de tokens, d'appels et de décisions ; 3 décisions impossibles à la suite ; erreur du LLM | `avancer`, `_arreter` |
 | Fin décidée par l'Orchestrateur | Event listener | Action `terminer` | `_terminer` |
 | État partagé ; Cible choisie | Case file items | Classe `EtatPreparation`, enregistrée en JSON | `orchestrateur/etat.py` |
 
@@ -93,24 +94,27 @@ Sauf mention, les fonctions sont dans `orchestrateur/preparation.py`. Tous les �
 | S6 | Zones d'ombre repérées | O. préfère laisser choisir | Choisir les sujets |
 | S7 | Analyste des joueurs terminé | O. préfère laisser choisir | Choisir les sujets |
 | S8 | État partagé mis à jour | O. a besoin d'une information du MJ | Répondre à l'Orchestrateur |
-| S9 | Demande envoyée | O. : la demande dit déjà quoi créer | Préparer une proposition |
+| S9 | Demande envoyée | O. : la demande dit déjà quoi créer ou quelle erreur corriger | Préparer une proposition |
 | S10 | Zones d'ombre repérées | O. retient une zone | Préparer une proposition |
 | S11 | Choix du MJ terminé | Au moins un sujet choisi | Préparer une proposition |
 | S12 | Analyste des joueurs terminé | O. retient une prédiction | Préparer une proposition |
 | S13 | Proposition terminée | Écrite, refusée ou abandonnée | Milestone Proposition traitée |
-| S14 | Proposition traitée | O. choisit un nouvel essai ou un autre sujet ; 3 refus au plus par sujet | Préparer une proposition (#) |
-| S15 | Cible choisie | N'est pas une contradiction | Créateur |
+| S14 | Proposition traitée | O. choisit un nouvel essai ou un autre sujet, pas déjà validé ; 3 refus au plus par sujet | Préparer une proposition (#) |
+| S15 | Cible choisie | N'est pas une contradiction, pas de question à poser d'abord (S28) | Créateur |
 | S16 | Création terminée | Aucune | Contrôler en code |
 | S17 | Contrôle terminé | Refusé, moins de 3 essais | Créateur (#) |
 | S18 | Contrôle terminé | Réussi | Gardien : vérifie |
-| S19 | Vérification terminée | Refusée, moins de 3 essais | Créateur (#) |
+| S19 | Vérification terminée | Refusée, moins de 3 essais, pas de question à poser (S29) | Créateur (#) |
 | S20 | Vérification terminée | Acceptée | Valider, modifier ou refuser |
 | S21 | Essais terminés sans accord | Aucune ; problèmes restants ou « non vérifiée » affichés | Valider, modifier ou refuser |
 | S22 | Cible choisie | Est une contradiction | Dire quelle version est la bonne |
 | S23 | Réponse du MJ donnée | Réponse non vide | Gardien : rédige la correction |
-| S24 | Correction rédigée | Aucune | Valider, modifier ou refuser |
+| S24 | Correction rédigée | Aucune ; une décision par fichier, 3 au plus, un refus arrête la suite | Valider, modifier ou refuser (#) |
 | S25 | Décision du MJ | Valider ou modifier | Milestone Proposition acceptée |
 | S26 | Proposition acceptée | Aucune | Écrire dans les notes |
 | S27 | Décision du MJ | Refuser | Retenir la raison du refus |
+| S28 | Cible choisie | La demande cite un élément mort, banni ou détruit ; le Gardien n'a encore rien demandé | Trancher entre ma demande et mes notes |
+| S29 | Vérification terminée | Refusée à cause de la demande du MJ, moins de 3 essais, question pas encore posée | Trancher entre ma demande et mes notes |
+| S30 | Réponse du MJ donnée | Aucune | Créateur (#) |
 | X1 | Fin décidée par l'Orchestrateur | Aucune | Ferme le case avec un bilan |
-| X2 | Budget dépassé ou LLM en panne | Pas de version à montrer au MJ, ou panne | Arrête le case sans rien écrire ; reprise possible après une panne |
+| X2 | Budget dépassé ou LLM en panne | Plafond atteint sans version à montrer au MJ, 3 décisions impossibles à la suite, ou panne | Arrête le case sans rien écrire ; reprise possible si aucun plafond n'est atteint |
