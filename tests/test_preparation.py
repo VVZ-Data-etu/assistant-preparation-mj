@@ -8,6 +8,7 @@ Lancer :  python -m unittest discover tests
 """
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -242,7 +243,11 @@ class TestBoucleCreateurGardien(Base):
         etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["Garder ma demande : le cercle est intact"]}))
         self.assertEqual((etat.proposition("P1")["problemes_restants"], etat.attente["type"]), ([], "validation"))
         for agent in ("Créateur", "Gardien"):
-            self.assertIn("[NE TIENT PLUS, le MJ a décidé : Garder ma demande : le cercle est intact]", self.recus_par(agent)[0])
+            recu = self.recus_par(agent)[0]
+            self.assertIn("[NE TIENT PLUS, le MJ a décidé : Garder ma demande : le cercle est intact]", recu)
+            for ligne in recu.splitlines():  # aucune ligne « banni » sans la décision, monde.md compris
+                if re.search(r"Vashkar (est|a été) banni", ligne) and "Que voulez-vous faire" not in ligne:
+                    self.assertIn("NE TIENT PLUS", ligne)
 
     def test_respecter_ses_notes_laisse_changer_de_sujet(self):
         self.scenario([outil("creer", nature="pnj")], [creation("Mara le Scribe")], [OK])

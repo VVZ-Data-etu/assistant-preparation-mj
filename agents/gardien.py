@@ -178,11 +178,11 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_v
     texte += liste("Tes remarques sur les versions précédentes", remarques)
     texte += liste("Déjà validé par le MJ dans cette préparation", deja_valide)
     texte += f"\n## Groupe\nNiveaux {niveaux_du_groupe(campagne)}"
-    texte += f"\n## Monde et règles maison (mj/monde.md)\n<notes>\n{monde(campagne)}\n</notes>"
+    ecartees, decision = retour_decide(campagne, demande_mj, echanges)
+    texte += f"\n## Monde et règles maison (mj/monde.md)\n<notes>\n{monde(campagne, ecartees, decision)}\n</notes>"
     texte += liste("Refus passés du MJ", espace_mj.preferences(campagne))
     texte += liste("Peut-être déjà dans les notes : la création fait-elle doublon ?",
                    lignes_du_sujet(campagne, f"{demande_mj} {brouillon['titre']}"))
-    ecartees, decision = retour_decide(campagne, demande_mj, echanges)
     if complete:
         texte += liste("À contrôler en premier : les notes disent ces éléments morts, bannis ou détruits. La création "
                        "explique-t-elle leur présence d'une façon que les notes ou le MJ permettent ?",

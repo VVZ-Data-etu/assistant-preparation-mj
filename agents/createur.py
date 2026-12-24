@@ -69,8 +69,8 @@ def _demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent,
         texte += f"Consigne (la demande et les réponses du MJ passent avant) : {consigne}\n"
     texte += liste("Réponses du MJ", echanges_en_texte(echanges))
     texte += liste("Refus passés du MJ (ne refais pas la même chose)", espace_mj.preferences(campagne))
-    texte += f"\n## Le monde\n<notes>\n{monde(campagne)}\n</notes>"
     ecartees, decision = retour_decide(campagne, demande_mj, echanges)
+    texte += f"\n## Le monde\n<notes>\n{monde(campagne, ecartees, decision)}\n</notes>"
     if decision:
         texte += f"\n## À faire dans cette note\nLe personnage revient vraiment, dans l'histoire. Explication du MJ : {decision}"
     texte += liste("Lignes des notes sur ce sujet", annoter(lignes_des_notes(campagne, connus), ecartees, decision))
