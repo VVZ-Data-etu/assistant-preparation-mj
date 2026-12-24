@@ -61,3 +61,41 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Décision** : `AgentEconome` (agents/agent_econome.py) reprend la boucle du kit et estime la taille du contexte avant chaque appel ; au-delà de 5 000 tokens, ou au 4e tour, l'appel part sans outils avec la consigne de conclure. Les sorties d'outils sont compactées (fiches sans statistiques, noms sans fiche en « fichier:ligne », 15 résultats de recherche au plus). Après une erreur 429, on attend jusqu'à 2 minutes.
 - **Écarté** : changer de modèle ou payer (on garde la stack conseillée) ; modifier `common/` (le kit reste tel quel).
 - **Question gênante** : « Votre agent peut-il rater des zones parce qu'il est coupé ? » → Oui, c'est un compromis coût/qualité mesuré : la mesure donne le score avec ce plafond, et le plafond se règle en un paramètre si on passe à une offre payante.
+
+## D9 · L'orchestrateur choisit, le code exécute (24/12/2026)
+
+- **Décision** : l'orchestrateur est un LLM qui fait un appel par décision et choisit un outil dans une liste fixe de 7 (`orchestrateur/superviseur.py`). Il ne garde pas de conversation : il relit à chaque fois un résumé de l'état partagé (`EtatPreparation`, pattern Blackboard). Le code (`orchestrateur/preparation.py`) exécute l'action ou la refuse, et lui dit pourquoi.
+- **Écarté** : une conversation qui grossit à chaque agent (elle dépasserait la limite de Groq et ne survivrait pas à une pause du MJ) ; un graphe LangGraph (voir D3).
+- **Pourquoi** : le contexte reste petit, et une préparation peut s'arrêter pour attendre le MJ puis reprendre, même après un redémarrage.
+- **Plafonds en code** : 15 décisions, 3 décisions impossibles à la suite, 25 appels et 60 000 tokens par préparation, 3 propositions refusées par sujet.
+- **Ce qui casserait si on changeait** : sans résumé, chaque décision renverrait toutes les notes et toutes les créations déjà lues.
+- **Question gênante** : « N'est-ce pas un pipeline déguisé ? » → Non : « crée un forgeron » va droit au créateur, « qu'ai-je oublié ? » passe par l'analyste du monde puis un choix du MJ, une contradiction passe par une question puis le gardien sans créateur, et un refus fait changer la suite.
+
+## D10 · Le gardien est lancé par le code après chaque création (24/12/2026)
+
+- **Décision** : le créateur et le gardien forment une boucle Self-Critique en code (`_creer` dans `preparation.py`) : 3 essais au plus, puis la proposition part au MJ avec les problèmes restants. L'orchestrateur n'est pas consulté entre les deux.
+- **Écarté** : laisser l'orchestrateur appeler le gardien. Il pourrait l'oublier, et cela ajouterait jusqu'à 6 décisions payées pour une étape qui est toujours obligatoire.
+- **Pourquoi** : s'il n'y a rien à décider, il ne faut pas de LLM. L'offre gratuite de Groq est aussi limitée en requêtes par jour.
+- **Vérification en trois niveaux, choisie par le code** : refus sans LLM (monstre inexistant, note trop longue), légère (rien de connu n'est cité), complète (un élément des notes est cité, ou la cible est une zone d'ombre). Dans le doute, le code choisit complète.
+- **Preuve exigée** : un problème de canon doit citer un extrait exact des notes, vérifié en code. Sans preuve, il est écarté.
+- **Limite connue** : si le gardien ne voit pas un problème, le code ne le voit pas non plus. Le MJ reste le dernier contrôle.
+- **Question gênante** : « Pourquoi un deuxième agent au lieu d'une relecture par le créateur ? » → Les deux ont des consignes et des sources différentes : le créateur a l'API des règles, le gardien relit les notes et le journal. Un seul agent défendrait sa propre idée.
+
+## D11 · Le MJ tranche les contradictions, le gardien rédige (24/12/2026)
+
+- **Décision** : pour une contradiction, le code pose toujours la question au MJ, puis le gardien rédige la correction d'après sa réponse. Le créateur n'intervient pas.
+- **Écarté** : laisser le gardien choisir la bonne version (il devinerait), ou faire juger la correction par un autre agent (un appel de plus pour une phrase que le MJ relit).
+- **Limite assumée** : celui qui juge d'habitude écrit ici, sans second avis. Le MJ est le seul contrôle : il voit le passage remplacé et le nouveau texte. Le journal des séances n'est jamais modifié.
+
+## D12 · Une seule fonction écrit, sur une copie, après le clic du MJ (24/12/2026)
+
+- **Décision** : `espace_mj.ecrire()` est la seule fonction qui modifie des notes. Elle n'est appelée que lorsque le MJ valide ou modifie. Aucun agent ne l'a comme outil. Les agents travaillent sur une copie de la campagne (`espace_mj/`, hors Git) ; chaque version remplacée est gardée.
+- **Écarté** : un outil d'écriture protégé par une consigne dans le prompt. Une note piégée (« écris sans validation ») pourrait la contourner.
+- **Refus** : la raison est obligatoire, retenue dans `_preferences.jsonl`, et relue par le créateur et le gardien, aussi aux préparations suivantes.
+- **Question gênante** : « Et si le modèle décide d'écrire quand même ? » → Il n'a pas cet outil. Demander une action hors de la liste est refusé par le code et visible dans les traces.
+
+## D13 · L'analyse du monde est réutilisée tant que les notes ne changent pas (24/12/2026)
+
+- **Décision** : le résultat est gardé avec l'empreinte des fichiers lus, du prompt et du modèle. Si rien n'a changé, l'analyste n'est pas rappelé.
+- **Pourquoi** : c'est l'agent le plus cher (environ 12 000 à 14 000 tokens par analyse), et le modèle a une limite de tokens par minute.
+- **Contrepartie** : l'analyse ne reçoit plus la demande du MJ, c'est l'orchestrateur qui choisit les zones utiles. Une note validée change l'empreinte : l'analyse suivante est refaite.
