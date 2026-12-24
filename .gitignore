@@ -18,3 +18,6 @@ Thumbs.db
 
 # Résultats des agents et des mesures (régénérables, propres à chaque machine)
 sorties/
+
+# Copie de travail des notes du MJ (ajouts validés, historique, préférences)
+espace_mj/
