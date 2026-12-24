@@ -12,9 +12,8 @@ import threading
 import streamlit as st
 
 from common import llm
+from outils.reglages_llm import PRIX
 
-# $ par million de tokens (entrée, sortie), les mêmes que common/llm.py. Modèle absent : aucun coût affiché.
-PRIX = {"qwen/qwen3.8-27b": (0.80, 4.00)}
 COULEURS = ["blue", "green", "orange", "violet", "red", "gray"]
 
 # Nom d'outil -> phrase pour le MJ. Un outil absent de la liste n'est montré que dans le panneau.
@@ -31,7 +30,7 @@ def nombre(n):
 
 
 def cout(entree, sortie):
-    """Coût estimé en texte, ou None si on ne connaît pas le prix du modèle."""
+    """Coût estimé en texte, ou None si le prix du modèle n'est pas dans PRIX."""
     if llm.MODELE not in PRIX:
         return None
     prix_entree, prix_sortie = PRIX[llm.MODELE]
