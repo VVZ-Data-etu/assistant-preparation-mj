@@ -47,6 +47,9 @@ def afficher(resultat):
             lignes.append(f"Question au MJ : {zone['question_mj']}")
         icone = ICONES.get(zone.get("priorite"), "   ")
         traces.encadre("\n".join(lignes), f"{icone} {zone.get('titre')}", "cyan")
+    if resultat.get("noms_non_retenus"):
+        traces.encadre("\n".join(resultat["noms_non_retenus"]),
+                       "Noms sans fiche écartés par l'agent (à juger par le MJ)", "yellow")
     for rejet in resultat["rejetees"]:
         traces.encadre("\n".join(rejet["problemes"]), f"Rejetée par le code : {rejet['zone'].get('titre')}", "red")
 

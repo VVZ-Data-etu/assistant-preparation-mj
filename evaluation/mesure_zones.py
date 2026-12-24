@@ -6,13 +6,12 @@ n'est JAMAIS donné aux agents : seul ce code de mesure le lit.
 
 Règle de correspondance (automatique, donc à relire à la main dans le rapport) :
 - une zone trouvée correspond à une zone attendue si l'un des groupes de mots-clés de celle-ci
-  apparaît (tous les mots du groupe, mots entiers, pluriel accepté) dans son titre, son résumé
-  ou ses extraits ;
+  apparaît (tous les mots du groupe, mots entiers, pluriel accepté) dans son titre ou son
+  résumé (pas dans les extraits : une zone hors sujet citant la bonne ligne ne compte pas) ;
 - si plusieurs zones attendues correspondent, on préfère celle du même type, puis celle qui a
   le plus de groupes trouvés ; chaque zone trouvée compte pour une seule zone attendue ;
-- sinon, on regarde seulement son titre et son résumé (un extrait cite souvent un autre élément
-  de la même ligne) : zone mineure = neutre ; fausse piste = faux positif certain ; rien :
-  « non reconnue », comptée comme faux positif probable, à vérifier.
+- sinon : zone mineure = neutre ; fausse piste = faux positif certain ; rien : « non reconnue »,
+  comptée comme faux positif probable, à vérifier.
 """
 
 import json
@@ -43,8 +42,7 @@ def mesurer(campagne, zones):
     trouvees = {}          # id attendu -> zone trouvée
     detail = []            # une ligne par zone de l'agent
     for zone in zones:
-        texte = _texte_zone(zone)
-        sujet = _texte_zone(zone, avec_extraits=False)  # fausses pistes et mineures : le sujet seulement
+        texte = sujet = _texte_zone(zone, avec_extraits=False)  # le sujet seulement, jamais les extraits
         candidates = []
         for att in attendu["zones"]:
             n = _groupes_trouves(texte, att["mots"])
