@@ -89,7 +89,8 @@ def analyser(campagne, demande=None, echanges=None) -> dict
   s'arrête, pose les questions au MJ, puis rappelle `analyser` avec les échanges. Deux tours de
   questions au plus (compté en code) ; au dernier appel, les nouvelles questions sont ignorées.
 - Une prédiction : `{"titre", "resume", "joueurs": ["Brannoc"], "priorite": "haute | moyenne | basse",
-  "sources": [{"fichier", "extrait"}], "contraintes": ["..."]}`. Les `id` sont ajoutés par l'état.
+  "sources": [{"fichier", "extrait"}], "contraintes": ["..."], "cible": "le lieu, PNJ ou objet visé",
+  "fiche_mj": true}` (`fiche_mj` : le MJ a déjà une fiche sur la cible). Les `id` sont ajoutés par l'état.
 - Champs facultatifs du résultat : `alertes` (gardées dans l'état). Une source peut avoir
   `"fichier": "reponse_mj"` : une phrase du MJ, pas un fichier.
 - Une analyse ratée lève `agents.analyste_monde.ErreurAnalyse` ou laisse passer `ErreurLLM`.
