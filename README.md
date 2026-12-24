@@ -54,6 +54,7 @@ Les résultats vont dans `sorties/` (hors Git).
 
 ```bash
 python scripts/preparer_seance.py brumeval "Les joueurs vont sûrement aller dans la forêt"
+python scripts/mesurer_preparation.py                             # 3 exécutions : tokens, durée et coût par agent
 ```
 
 L'orchestrateur choisit les agents, puis s'arrête quand le MJ doit répondre (`valider`, `refuser:raison`...).
