@@ -102,7 +102,9 @@ def annoncer_la_fin():
     if memoire.etat.statut == "termine":
         dire("assistant", bilan_en_texte(systeme.bilan(memoire.etat)))
     elif memoire.etat.statut == "arrete":
-        dire("assistant", f"La préparation s'est arrêtée : {propre(memoire.etat.message)}")
+        raison = memoire.etat.message.split("\n")[0].rstrip(" :.")  # la suite est technique : elle reste dans les traces
+        dire("assistant", f"La préparation s'est arrêtée : {propre(raison)}. "
+                          "Rien n'est perdu, vous pouvez la continuer.")
 
 
 def bilan_en_texte(bilan):

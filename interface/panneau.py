@@ -11,7 +11,10 @@ import threading
 
 import streamlit as st
 
-PRIX_ENTREE, PRIX_SORTIE = 0.80, 4.00  # $ par million de tokens, les mêmes que common/llm.py (resume_couts)
+from common import llm
+
+# $ par million de tokens (entrée, sortie), les mêmes que common/llm.py. Modèle absent : aucun coût affiché.
+PRIX = {"qwen/qwen3.8-27b": (0.80, 4.00)}
 COULEURS = ["blue", "green", "orange", "violet", "red", "gray"]
 
 # Nom d'outil -> phrase pour le MJ. Un outil absent de la liste n'est montré que dans le panneau.
@@ -28,7 +31,11 @@ def nombre(n):
 
 
 def cout(entree, sortie):
-    return (entree * PRIX_ENTREE + sortie * PRIX_SORTIE) / 1_000_000
+    """Coût estimé en texte, ou None si on ne connaît pas le prix du modèle."""
+    if llm.MODELE not in PRIX:
+        return None
+    prix_entree, prix_sortie = PRIX[llm.MODELE]
+    return f"{(entree * prix_entree + sortie * prix_sortie) / 1_000_000:.4f} $"
 
 
 def totaux_par_agent(evenements):
@@ -131,7 +138,7 @@ class Panneau:
             colonnes = st.columns(3)
             colonnes[0].metric("Tokens entrée", nombre(entree))
             colonnes[1].metric("Tokens sortie", nombre(sortie))
-            colonnes[2].metric("Cumul", nombre(entree + sortie), f"{cout(entree, sortie):.4f} $",
+            colonnes[2].metric("Cumul", nombre(entree + sortie), cout(entree, sortie),
                                delta_color="off", delta_arrow="off")
         if totaux:
             lignes = ["| Agent | Appels | Entrée | Sortie | Cumul |", "|---|---:|---:|---:|---:|"]
