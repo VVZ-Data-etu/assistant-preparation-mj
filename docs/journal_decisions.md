@@ -65,7 +65,7 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Écarté** : changer de modèle ou payer (on garde la stack conseillée) ; modifier `common/` (le kit reste tel quel).
 - **Question gênante** : « Votre agent peut-il rater des zones parce qu'il est coupé ? » → Oui, c'est un compromis coût/qualité mesuré : la mesure donne le score avec ce plafond, et le plafond se règle en un paramètre si on passe à une offre payante.
 
-## D9 · Analyste des joueurs : une discussion qui s'arrête et reprend (24/12/2026)
+## D14 · Analyste des joueurs : une discussion qui s'arrête et reprend (24/12/2026)
 
 - **Décision** : l'analyste des joueurs est un agent Model-Based en boucle ReAct. Il lit les notes et les fiches des joueurs et le journal, pose 1 à 3 questions au MJ, puis prédit ce que les joueurs vont tenter. L'agent ne garde rien en mémoire entre deux tours : il rend ses questions et s'arrête, l'orchestrateur garde les échanges dans l'état partagé et le rappelle avec les réponses.
 - **Écarté** : un outil « demander au MJ » qui attend la réponse au milieu de la boucle (Streamlit relance le script à chaque clic, l'attente serait perdue) ; prédire sans rien demander (l'agent ne peut pas savoir qu'un joueur sera absent).
@@ -75,7 +75,7 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Question gênante** : « Comment prouvez-vous qu'une prédiction est juste ? » → On ne peut pas : seul le jeu le dira. On prouve qu'elle s'appuie sur un fait réel (citation vérifiée) et on compare aux projets écrits dans nos campagnes de test. Une prédiction hors liste est affichée « à relire », pas comptée fausse.
 - **Hautecrête** : ses projets attendus (`_mesure_joueurs.json`) ont été écrits après le prompt, et la campagne n'est lancée qu'à la mesure finale.
 
-## D10 · Notes des joueurs : un contenu non fiable (24/12/2026)
+## D15 · Notes des joueurs : un contenu non fiable (24/12/2026)
 
 - **Constat** : un joueur peut écrire dans ses notes une consigne pour l'IA, ou un faux « c'est convenu avec le MJ », et obtenir un objet dans la préparation.
 - **Décision, quatre couches** : (1) le code retire les lignes qui ressemblent à un ordre donné à une IA et les montre au MJ, et remplace « < » pour qu'un joueur ne puisse pas écrire de balise ; ce filtre (`filtrer_texte_joueur`) sert aussi à l'analyste du monde, qui lit les fiches ; (2) le reste est encadré par des balises et le prompt dit que c'est une donnée ; (3) l'agent n'a que des outils de lecture, seuls les champs prévus sortent, raccourcis, et les contraintes transmises au créateur sont écrites par le code ; (4) rien n'est écrit dans les notes sans la validation du MJ.
