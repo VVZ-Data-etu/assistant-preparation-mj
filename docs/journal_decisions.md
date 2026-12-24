@@ -130,3 +130,13 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Limite connue** : l'objet inventé n'est pas supprimé, il est signalé. Le gardien et le MJ gardent la décision.
 - **Écarté** : se fier au filtre seul (une attaque bien tournée ne contient aucun mot suspect, voir `donnees/injections/croyance.md`) ; ne pas lire les notes des joueurs (on perd la raison d'être de l'agent).
 - **Question gênante** : « Votre filtre est contournable ? » → Oui, et c'est prévu : il n'arrête que les attaques évidentes. Un titre, un résumé ou une option de question influencés par une note peuvent encore passer. C'est pourquoi une réponse du MJ est toujours transmise avec la question de l'IA. La dernière barrière est le MJ, qui voit la source de chaque prédiction.
+
+## D16 · Interface Streamlit : le système s'arrête, il n'attend pas (24/12/2026)
+
+- **Décision** : `app.py` (Streamlit) montre la conversation à gauche et les traces à droite. Quand un agent a besoin du MJ, le système rend son état et s'arrête ; le clic du MJ le relance.
+- **Pourquoi** : Streamlit relance tout le script à chaque clic. Un agent qui attendrait une réponse au milieu d'une fonction serait perdu. L'état enregistré permet aussi de fermer la page et de reprendre plus tard.
+- **Deux publics** : les étapes sont traduites en phrases pour le MJ dans la conversation ; le détail (outils, tokens) est dans le panneau.
+- **Validation** : le MJ voit le texte exact, le fichier visé, les sources et ce que le gardien a reproché aux essais précédents. Un refus sans raison est bloqué, car la raison sert au prochain essai.
+- **Écarté** : Gradio (le kit du cours est en Streamlit) ; une page web en React (l'effort irait dans l'interface, pas dans les agents).
+- **Limite** : « Arrêter » agit entre deux traces. Un appel au modèle déjà parti se termine et ses tokens sont payés. L'interface est prévue pour un seul MJ à la fois.
+- **Question gênante** : « Et si un agent écrit un lien ou une image piégée ? » → Le Markdown venu des agents est neutralisé avant l'affichage (`propre()`), donc aucune image externe n'est chargée.

@@ -7,11 +7,11 @@ Un maître du jeu (MJ) novice prépare sa prochaine séance de jeu de rôle. L'a
 propose du contenu cohérent avec le monde et les règles, et **rien n'est écrit dans les notes du MJ
 sans sa validation**.
 
-> État : l'orchestrateur, l'analyste du monde, le créateur et le gardien sont en place.
+> État : l'orchestrateur, les quatre agents (analyste du monde, analyste des joueurs, créateur, gardien) et l'interface sont en place.
 
 ## Installation (moins de 10 minutes)
 
-Il faut **Python 3.10 ou plus récent**. Toutes les commandes se lancent à la racine du dépôt.
+Il faut **Python 3.10 ou plus récent** et Git. Récupérez le dépôt, puis entrez dans son dossier. Toutes les commandes se lancent à la racine du dépôt.
 
 ```bash
 python3 -m venv .venv
@@ -19,6 +19,9 @@ source .venv/bin/activate          # Windows : .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env               # Windows : copy .env.example .env
 ```
+
+Si PowerShell refuse l'activation (« l'exécution de scripts est désactivée »), lancez d'abord
+`Set-ExecutionPolicy -Scope Process RemoteSigned` dans la même fenêtre.
 
 Ouvrez `.env` et collez votre clé API Groq (gratuite sur <https://console.groq.com>, menu *API Keys*).
 Le fichier `.env` ne doit jamais aller sur Git : il est dans le `.gitignore`.
@@ -30,7 +33,28 @@ python scripts/verifier_llm.py           # une réponse du modèle puis un table
 python scripts/verifier_api_regles.py    # l'API des règles D&D 5e répond
 ```
 
-## Lancer l'analyste du monde
+## Lancer l'application
+
+```bash
+streamlit run app.py
+```
+
+La page s'ouvre sur <http://localhost:8501>.
+
+1. Choisissez une campagne (`brumeval` pour commencer) et écrivez votre demande, par exemple
+   « les joueurs vont sûrement aller dans la forêt, prépare-moi quelque chose ».
+2. Répondez aux questions des agents et cochez ce que vous voulez préparer.
+3. Pour chaque proposition : validez, modifiez le texte ou refusez en disant pourquoi.
+   Rien n'est écrit dans les notes avant ce clic.
+
+Le panneau de droite montre en direct l'agent qui travaille, sur quoi, et ses tokens (entrée, sortie,
+cumul). « Arrêter » interrompt les agents avant leur prochain appel, et la préparation peut être reprise.
+L'offre gratuite de Groq limite les tokens par minute : le panneau affiche alors l'attente (erreur 429).
+
+Sans clé API, activez « Agents simulés » dans la barre latérale : le parcours est le même, mais les
+réponses sont écrites d'avance et rien n'est enregistré.
+
+## Lancer l'analyste du monde seul
 
 ```bash
 python scripts/analyser_monde.py brumeval                         # zones d'ombre de la campagne
@@ -64,8 +88,10 @@ Les notes validées vont dans `espace_mj/` (une copie, hors Git) ; `--depart` la
 
 ```
 .
+├── app.py                interface Streamlit : conversation, validation du MJ, panneau de traces
+├── interface/            panneau.py (traces et tokens en direct), simulation.py (agents simulés)
 ├── orchestrateur/        superviseur.py (LLM qui choisit), preparation.py (code, garde-fous), etat.py (état partagé)
-├── agents/               un fichier par agent (analyste_monde.py, createur.py, gardien.py)
+├── agents/               un fichier par agent (analyste_monde.py, analyste_joueurs.py, createur.py, gardien.py)
 ├── outils/               campagne.py (lecture contrôlée), regles.py (API D&D 5e), espace_mj.py (écriture validée)
 ├── evaluation/           mesure des agents contre les zones cachées
 ├── tests/                tests sans LLM
@@ -78,8 +104,6 @@ Les notes validées vont dans `espace_mj/` (une copie, hors Git) ; `--depart` la
 ├── .env.example          modèle de configuration, sans clé
 └── requirements.txt
 ```
-
-Prévu ensuite : `app.py` (interface Streamlit).
 
 ## Sources et données
 
