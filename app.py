@@ -43,7 +43,9 @@ VERDICTS = {"accepte": "accepté", "a_corriger": "à corriger"}
 # --- Ce que font les boutons ------------------------------------------------------------
 
 def dire(role, texte):
-    memoire.fil.append({"role": role, "texte": texte})
+    message = {"role": role, "texte": texte}
+    if memoire.fil[-1:] != [message]:  # le même arrêt deux fois de suite ne s'empile pas
+        memoire.fil.append(message)
 
 
 def continuer():
