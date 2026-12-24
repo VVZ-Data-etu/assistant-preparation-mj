@@ -35,6 +35,8 @@ class EtatPreparation:
     decisions: list = field(default_factory=list)
     consommation: dict = field(default_factory=lambda: {"appels": 0, "tokens": 0})
     dernier_resultat: str = ""          # ce que l'orchestrateur lit de l'étape précédente
+    avertissements: list = field(default_factory=list)
+    creation: dict | None = None        # boucle créateur / gardien en cours : essais, dernière version, dernier avis
     a_reprendre: dict | None = None     # action choisie mais pas finie : refaite sans nouvelle décision
     tours_questions: int = 0            # discussions déjà ouvertes par l'analyste des joueurs
     monde_analyse: bool = False

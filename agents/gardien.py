@@ -157,8 +157,11 @@ def corriger(campagne, zone, precision_mj):
         raise ErreurAgent(f"Correction inutilisable (fichier {fichier!r}).")
     ancien = reponse.get("ancien") or None
     mode = "remplacer" if ancien and _lire(campagne, fichier).count(ancien) == 1 else "ajouter"
+    avertissements = []
     if ancien and mode == "ajouter":
-        traces.tracer(NOM, "INFO", "Passage à remplacer introuvable mot pour mot : la correction est ajoutée à la fin du fichier.")
+        avertissements.append(f"Le passage à remplacer (« {ancien} ») n'a pas été retrouvé mot pour mot : la correction "
+                              "sera ajoutée à la fin du fichier et l'ancien passage restera. À corriger à la main.")
+        traces.tracer(NOM, "INFO", avertissements[0])
     return {"nature": "correction", "titre": f"Correction : {zone['titre']}", "contenu": nouveau, "monstres": [],
             "justification": str(reponse.get("justification") or ""), "fichier": fichier, "mode": mode,
-            "ancien": ancien if mode == "remplacer" else None}
+            "ancien": ancien if mode == "remplacer" else None, "avertissements": avertissements}

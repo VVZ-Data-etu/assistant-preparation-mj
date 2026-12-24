@@ -211,6 +211,30 @@ class TestBoucleCreateurGardien(Base):
         self.assertIn("a échoué", etat.decisions[0]["resultat"])
 
 
+    def test_gardien_illisible_propose_quand_meme(self):
+        self.scenario([outil("creer", nature="lieu")], [creation()], [texte("euh"), texte("euh")])
+        proposition = self.lancer().propositions[0]
+        self.assertIn("pas été vérifiée par le gardien", proposition["avertissements"][0])
+
+    def test_reprise_garde_les_essais_payes(self):
+        """Une erreur 429 chez le gardien au 2e essai : ni le 1er essai ni le 2e brouillon ne sont refaits."""
+        self.scenario([outil("creer", nature="lieu")], [creation("A"), creation("B")],
+                      [REGLE, llm.ErreurLLM("Limite 429", code="429"), OK])
+        etat = self.lancer()
+        self.assertEqual(etat.statut, "arrete")
+        etat = preparation.avancer(preparation.charger("brumeval", etat.id))
+        self.assertEqual(len(self.recus_par("Créateur")), 2)
+        self.assertEqual([e["verdict"] for e in etat.propositions[0]["essais"]], ["a_corriger", "accepte"])
+        self.assertIsNone(etat.creation)
+
+    def test_budget_atteint_montre_la_derniere_version(self):
+        self.scenario([outil("creer", nature="lieu")], [creation("A"), creation("B")], [REGLE])
+        with mock.patch.object(preparation, "BUDGET_APPELS", 3):
+            etat = self.lancer()
+        self.assertEqual(etat.attente["type"], "validation")
+        self.assertEqual(etat.propositions[0]["problemes_restants"][0]["explication"], "Trop dur.")
+
+
 class TestOrchestrateur(Base):
     def test_deux_demandes_deux_chemins(self):
         self.scenario([outil("creer", nature="pnj")], [creation("Forgeron")], [OK])
@@ -226,6 +250,19 @@ class TestOrchestrateur(Base):
         etat = preparation.avancer(preparation.repondre(self.lancer(), {"choix": ["Z2"]}))
         self.assertTrue(etat.decisions[2]["refusee"])
         self.assertEqual(self.recus_par("Créateur"), [])
+
+    def test_choix_vide_ne_cree_rien(self):
+        self.scenario([outil("analyser_monde"), outil("faire_choisir_mj", cibles="Z1,Z2"),
+                       outil("creer", nature="lieu"), outil("terminer", bilan="Rien.")])
+        etat = preparation.avancer(preparation.repondre(self.lancer(), {"choix": []}))
+        self.assertEqual((etat.statut, etat.propositions), ("termine", []))
+
+    def test_correction_introuvable_avertit(self):
+        correction = {"fichier": "mj/pnj/frere_aubin.md", "ancien": "au nord", "nouveau": "Temple à l'ouest."}
+        self.scenario([outil("analyser_monde"), outil("corriger_contradiction", cible="Z2")], [], [texte(correction)])
+        etat = preparation.avancer(preparation.repondre(self.lancer(), {"reponses": ["à l'ouest"]}))
+        self.assertEqual(etat.propositions[0]["mode"], "ajouter")
+        self.assertIn("au nord", etat.propositions[0]["avertissements"][0])
 
     def test_contradiction_question_puis_correction(self):
         correction = {"fichier": "mj/pnj/frere_aubin.md", "ancien": "à l'est du village", "nouveau": "à l'ouest du village",
