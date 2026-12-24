@@ -16,6 +16,7 @@ Garde-fous tenus ici, que le modèle ne peut pas contourner :
 import hashlib
 import json
 import os
+import re
 import uuid
 
 import openai
@@ -41,9 +42,7 @@ BUDGET_TOKENS = 60_000            # remplacés par LLM_BUDGET_TOKENS et LLM_BUDG
 BUDGET_APPELS = 25
 
 MJ = "MJ"
-# avis utilisé quand le gardien n'a pas pu juger la dernière version (réponse illisible, budget atteint)
-NON_VERIFIEE = {"verdict": "non_verifie", "problemes": [], "difficulte": None,
-                "avertissements": ["Cette version n'a pas été vérifiée par le gardien : relisez-la avec attention."]}
+OPTIONS_CONFLIT = ["Respecter mes notes", "Garder ma demande, avec une explication dans l'histoire"]
 
 
 class ReponseInvalide(ValueError):
@@ -207,7 +206,9 @@ def _analyser_joueurs(etat, _):
 
 
 def _creer(etat, arguments):
-    nature, consigne = arguments.get("nature"), str(arguments.get("consigne") or "")
+    nature = arguments.get("nature")
+    # les identifiants internes (Z4) n'ont rien à faire dans une note du MJ
+    consigne = re.sub(r"\s*\(?\b[ZJP]\d+\b\)?", "", str(arguments.get("consigne") or ""))
     if nature not in createur.DOSSIERS:
         raise ActionRefusee(f"Nature inconnue : {nature!r}. Choix : {', '.join(createur.DOSSIERS)}.")
     identifiant = str(arguments.get("cible") or "").strip()
@@ -227,7 +228,7 @@ def _creer(etat, arguments):
         if deja and deja[-1]["statut"] == "refusee":
             precedent = {"titre": deja[-1]["titre"], "contenu": deja[-1]["contenu"],
                          "reproches": [f"Refusé par le MJ : {deja[-1]['raison_mj']}"]}
-        etat.creation = {"essais": [], "precedent": precedent, "brouillon": None, "avis": None}
+        etat.creation = {"essais": [], "precedent": precedent, "brouillon": None, "avis": None, "question_posee": False}
     try:
         _boucle_self_critique(etat, nature, cible, consigne)
     except (llm.BudgetDepasse, ErreurAgent) as erreur:
@@ -236,21 +237,33 @@ def _creer(etat, arguments):
             etat.creation = None
             raise
         traces.tracer(superviseur.NOM, "INFO", f"Boucle interrompue ({erreur}) : la dernière version part au MJ.")
+    if etat.statut == "attente_mj":
+        return "Le gardien demande au MJ : sa demande contredit ses notes."
     creation, etat.creation = etat.creation, None
-    return _proposer(etat, cle, creation["brouillon"], creation["essais"], creation["avis"] or NON_VERIFIEE)
+    avis = creation["avis"] or _avis_sans_gardien(etat, creation["brouillon"])
+    return _proposer(etat, cle, creation["brouillon"], creation["essais"], avis)
+
+
+def _avis_sans_gardien(etat, brouillon):
+    """Le gardien n'a pas pu juger (réponse illisible, budget atteint) : le contrôle en code reste fait."""
+    problemes, calcul, avertissements = gardien.controle_code(etat.campagne, brouillon, etat.demande)
+    return {"problemes": problemes, "difficulte": calcul, "avertissements": avertissements + [
+        "Cette version n'a pas été vérifiée par le gardien : relisez-la avec attention."]}
 
 
 def _boucle_self_critique(etat, nature, cible, consigne):
     """Créateur puis gardien, MAX_ESSAIS fois au plus. Chaque étape payée est enregistrée dans etat.creation."""
     creation = etat.creation
+    deja_valide = [f"{p['titre']} : {p['contenu']}" for p in etat.propositions if p["statut"] in ("validee", "modifiee")]
     while True:
         if creation["brouillon"] is None or creation["avis"]:
             nouveau = createur.creer(etat.campagne, nature, cible, consigne, etat.demande, etat.echanges,
-                                     creation["precedent"])
+                                     creation["precedent"], deja_valide)
             creation.update(brouillon=nouveau, avis=None)
             etat.enregistrer()
         brouillon = creation["brouillon"]
-        avis = gardien.verifier(etat.campagne, brouillon, cible, etat.demande, etat.echanges)
+        remarques = [f"{p['explication']} {p['correction']}" for e in creation["essais"] for p in e["problemes"]]
+        avis = gardien.verifier(etat.campagne, brouillon, cible, etat.demande, etat.echanges, deja_valide, remarques)
         numero = len(creation["essais"]) + 1
         creation["essais"].append({"numero": numero, "titre": brouillon["titre"], "contenu": brouillon["contenu"],
                                    "verification": avis["verification"], "verdict": avis["verdict"],
@@ -264,6 +277,14 @@ def _boucle_self_critique(etat, nature, cible, consigne):
         traces.tracer(gardien.NOM, "INFO", f"Essai {numero} sur {MAX_ESSAIS} refusé : "
                                            + " ; ".join(p["explication"] for p in avis["problemes"]))
         if numero >= MAX_ESSAIS:
+            return
+        conflit = next((p for p in avis["problemes"] if p.get("vient_de_la_demande")), None)
+        if conflit and not creation["question_posee"]:
+            # le créateur ne peut pas résoudre un conflit entre le MJ et ses propres notes : le MJ tranche
+            creation["question_posee"] = True
+            _attendre(etat, "question", reprendre=True, agent=gardien.NOM, cible=None, questions=[{
+                "texte": f"Votre demande contredit vos notes. {conflit['explication']} Que voulez-vous faire ?",
+                "options": OPTIONS_CONFLIT}])
             return
 
 

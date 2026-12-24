@@ -5,9 +5,11 @@ Lance une préparation complète dans le terminal, pour tester et mesurer sans l
     python scripts/preparer_seance.py brumeval "..." --reponses "refuser:moins de combat" valider
     python scripts/preparer_seance.py brumeval "..." --depart     # remet d'abord les notes à leur état de départ
 
-Sans --reponses, le MJ répond au clavier. Avec --reponses, elles sont jouées dans l'ordre ; quand il
-n'y en a plus, la préparation reste en pause. Formes : valider ; refuser:raison ; Z1,Z3 (choix) ;
-un texte libre (question, plusieurs réponses séparées par |).
+Sans --reponses, le MJ répond au clavier : valider ; refuser:raison ; modifier:texte ; Z1,Z3 (choix) ; un
+texte libre (question ; plusieurs réponses séparées par |).
+Avec --reponses, chaque pause prend la première réponse de son type : « choix:Z1,Z3 », « question:texte »,
+ou une validation. Sans réponse prévue : la 1re zone est choisie, la question reste vide, et une
+proposition reste en attente (fin du script).
 
 À la fin : décisions, propositions, et appels, tokens et durée par agent.
 """
@@ -45,6 +47,15 @@ def montrer(etat):
         traces.encadre("\n".join(lignes), f"{p['id']} {p['nature']} : {p['titre']}", "yellow")
 
 
+def suivante(attente, reponses):
+    """La première réponse prévue pour ce type de pause ; None s'il faut s'arrêter."""
+    prefixe = {"choix": "choix:", "question": "question:"}.get(attente["type"])
+    for i, texte in enumerate(reponses):
+        if texte.startswith(prefixe) if prefixe else not texte.startswith(("choix:", "question:")):
+            return reponses.pop(i)[len(prefixe or ""):]
+    return {"choix": attente.get("options", [{}])[0].get("id"), "question": ""}.get(attente["type"])
+
+
 def en_reponse(attente, texte):
     if attente["type"] == "question":
         nombre = len(attente["questions"])
@@ -58,7 +69,7 @@ def en_reponse(attente, texte):
 def mesures(etat, duree_totale):
     par_agent = {}
     for e in llm.lire_traces():
-        if e["demande"] == etat.id:
+        if e["demande"] == etat.id and "erreur" not in e:
             m = par_agent.setdefault(e["agent"], [0, 0, 0, 0.0])
             m[0] += 1
             m[1] += e["prompt_tokens"]
@@ -88,9 +99,9 @@ def main():
     reponses = list(args.reponses) if args.reponses is not None else None
     while etat.statut == "attente_mj":
         montrer(etat)
-        if reponses is not None and not reponses:
+        texte = suivante(etat.attente, reponses) if reponses is not None else input("Réponse du MJ : ")
+        if texte is None:
             break
-        texte = reponses.pop(0) if reponses is not None else input("Réponse du MJ : ")
         try:
             etat = preparation.avancer(preparation.repondre(etat, en_reponse(etat.attente, texte)))
         except preparation.ReponseInvalide as erreur:
