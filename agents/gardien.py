@@ -149,6 +149,8 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_v
     if calcul:
         texte += (f"\n## Difficulté calculée par le code\n{calcul['difficulte']} "
                   f"(XP ajusté {calcul['xp_ajuste']}, seuils {calcul['seuils']})")
+    if cible and cible["id"].startswith("J"):  # calculées par du code (agents/analyste_joueurs.py), pas par un modèle
+        texte += liste("Contraintes de la piste des joueurs, à faire respecter", cible.get("contraintes") or [])
     texte += liste("Tes remarques sur les versions précédentes", remarques)
     texte += liste("Déjà validé par le MJ dans cette préparation", deja_valide)
     texte += f"\n## Groupe\nNiveaux {niveaux_du_groupe(campagne)}"
