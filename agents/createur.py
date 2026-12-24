@@ -35,7 +35,8 @@ de jeu de rôle D&D 5e. Tu inventes UN seul élément, prêt à jouer, pour comb
   index lus dans son résultat, sans dépasser le nombre maximum, puis réponds. calculer_difficulte sert
   si tu mélanges plusieurs sortes de monstres. N'écris jamais de statistiques de mémoire.
   Vise « moyenne » ou « difficile », jamais « mortelle » sauf demande du MJ.
-- Le titre et le texte parlent des monstres que tu as vraiment choisis.
+- Le titre et le texte parlent des monstres que tu as vraiment choisis. La justification ne promet rien
+  qui ne soit pas dans la note (pas de combat annoncé sans monstre).
 - Un personnage unique (démon, chef de culte) n'est pas dans les règles : prends un monstre officiel proche.
 - PNJ, lieu, intrigue : pas de combat chiffré, monstres reste vide.
 - Reste court : 150 mots au plus. Donne ce que le MJ peut utiliser à la table : qui ou quoi, ce que les

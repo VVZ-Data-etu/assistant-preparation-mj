@@ -108,7 +108,7 @@ def controle_code(campagne, brouillon, souhaits_mj=""):
             proches = monstres_proches(index)
             problemes.append(_probleme("regles", f"Ce monstre n'existe pas dans les règles : {index}.",
                                        (f"Monstres officiels proches : {', '.join(proches)}. " if proches else "")
-                                       + "Sinon, en choisir un donné par monstres_par_puissance."))
+                                       + "Sinon, prendre un monstre de la liste officielle par puissance."))
         except ReglesIndisponibles as erreur:
             avertissements.append(f"{erreur} Monstres et difficulté non vérifiés.")
     return problemes, calcul, avertissements
