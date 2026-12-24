@@ -19,6 +19,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from common import traces
 from common.llm import schema_outil
 
 RACINE_CAMPAGNES = Path(__file__).resolve().parent.parent / "donnees" / "campagnes"
@@ -74,9 +75,12 @@ def _lire(campagne, chemin_relatif):
     return fichier.read_text(encoding="utf-8")
 
 
-def _limiter(texte):
+def _limiter(texte, etat=None, quoi=""):
     if len(texte) <= TAILLE_MAX:
         return texte
+    if etat is not None:  # signalé dans le résultat : l'agent n'a pas tout vu
+        etat.setdefault("lectures_coupees", []).append(quoi)
+    traces.tracer("Outils campagne", "INFO", f"Lecture coupée à {TAILLE_MAX} caractères : {quoi}")
     return texte[:TAILLE_MAX] + f"\n[... coupé à {TAILLE_MAX} caractères : lis les fichiers un par un avec lire_fichier]"
 
 
@@ -87,7 +91,8 @@ def _limiter(texte):
 # modèle oublie un argument, il reçoit un message d'erreur clair et se corrige au tour suivant.
 # Avec un argument « obligatoire », Groq refuse lui-même l'appel (erreur 400) et la boucle s'arrête.
 
-def outils_analyste_monde(campagne):
+def outils_analyste_monde(campagne, etat=None):
+    """etat : (facultatif) dictionnaire où les outils notent les lectures coupées."""
     dossier_campagne(campagne)  # vérifie tout de suite que la campagne existe
 
     def lister_fichiers():
@@ -97,13 +102,13 @@ def outils_analyste_monde(campagne):
         if dossier not in DOSSIERS:
             return {"erreur": f"Dossier inconnu : {dossier!r}. Choix : {list(DOSSIERS)}"}
         morceaux = [f"=== {c}\n{texte_utile(campagne, c)}" for c in fichiers_autorises(campagne, dossier)]
-        return _limiter("\n\n".join(morceaux)) or "(dossier vide)"
+        return _limiter("\n\n".join(morceaux), etat, f"dossier {dossier}") or "(dossier vide)"
 
     def lire_fichier(chemin=None):
         if not chemin:
             return {"erreur": "Argument manquant : chemin. Exemple : lire_fichier(chemin=\"mj/monde.md\")"}
         try:
-            return _limiter(_lire(campagne, chemin))
+            return _limiter(_lire(campagne, chemin), etat, chemin)
         except (PermissionError, FileNotFoundError) as erreur:
             return {"erreur": str(erreur)}
 
