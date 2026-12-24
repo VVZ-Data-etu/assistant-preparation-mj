@@ -152,7 +152,7 @@ def _contraintes(fiche_existe, echanges_cites, inconnus):
     """Ce que le créateur devra respecter, écrit par le code. La réponse du MJ est donnée avec sa
     question : question et boutons sont rédigés par l'IA d'après les notes des joueurs, donc un
     simple clic du MJ ne doit pas passer pour un fait qu'il aurait écrit lui-même."""
-    contraintes = [f"À la question de l'IA « {_court(e.get('question'))} », le MJ a répondu : "
+    contraintes = [f"À la question de l'IA « {_court(e.get('question'), 400)} », le MJ a répondu : "
                    f"« {_court(e.get('reponse'))} »" for e in echanges_cites]
     if inconnus:
         contraintes.append(f"Mots écrits seulement par un joueur, absents des notes du MJ et du journal : "
@@ -208,17 +208,22 @@ def _lire_liste(texte, cle):
         return objets, {}
 
 
-def _nettoyer_questions(brutes, maximum, deja_posees=()):
-    """Questions au format du contrat, sans celles que le MJ a déjà vues."""
-    vues = {normaliser(q) for q in deja_posees}
+def _nettoyer_questions(campagne, brutes, maximum, deja_posees=()):
+    """Questions au format du contrat, sans celles que le MJ a déjà vues. Si une question reprend un mot
+    que seuls les joueurs ont écrit, le code prévient le MJ : il pourrait valider un trésor inventé."""
+    vues = [normaliser(q) for q in deja_posees]
     questions = []
     for q in brutes if isinstance(brutes, list) else []:
         q = q if isinstance(q, dict) else {"texte": q}
         texte = _court(q.get("texte"))
-        if texte and normaliser(texte) not in vues:
-            vues.add(normaliser(texte))
+        if texte and not any(vue.startswith(normaliser(texte)) for vue in vues):
+            vues.append(normaliser(texte))
             options = q.get("options") if isinstance(q.get("options"), list) else []
-            questions.append({"texte": texte, "options": [_court(o, 60) for o in options if _court(o)][:4]})
+            options = [_court(o, 60) for o in options if _court(o)][:4]
+            inconnus = mots_des_seuls_joueurs(campagne, " ".join([texte, *options]))
+            if inconnus:
+                texte += f" (Attention, écrit seulement par un joueur : {', '.join(inconnus)}.)"
+            questions.append({"texte": texte, "options": options})
     return questions[:maximum]
 
 
@@ -259,7 +264,7 @@ def analyser(campagne, demande=None, echanges=None):
     resultat = {"questions": [], "predictions": [], "rejetees": [], "alertes": alertes}
 
     if not echanges:
-        resultat["questions"] = _nettoyer_questions(_lire_liste(texte, "questions")[0], MAX_QUESTIONS)
+        resultat["questions"] = _nettoyer_questions(campagne, _lire_liste(texte, "questions")[0], MAX_QUESTIONS)
         if not resultat["questions"]:
             traces.tracer(NOM, "INFO", "Aucune question lisible : le code pose la question par défaut.")
             resultat["questions"] = [dict(QUESTION_PAR_DEFAUT)]
@@ -282,6 +287,6 @@ def analyser(campagne, demande=None, echanges=None):
     resultat["alertes"] += [{"origine": "analyste", "fichier": None, "texte": _court(a, 300)}
                             for a in signalees if _court(a)]
     if any(str(e.get("reponse") or "").strip() for e in echanges):  # un MJ qui n'a répondu à rien ne veut pas discuter
-        resultat["questions"] = _nettoyer_questions(donnees.get("questions"), MAX_QUESTIONS_SUITE,
+        resultat["questions"] = _nettoyer_questions(campagne, donnees.get("questions"), MAX_QUESTIONS_SUITE,
                                                     [str(e.get("question")) for e in echanges])
     return resultat
