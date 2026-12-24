@@ -104,7 +104,7 @@ def resume(etat, decisions_restantes):
         lignes.append(f"Proposition {p['id']} ({p['nature']}, cible {p['cible'] or 'demande directe'}) "
                       f"« {p['titre']} » : {p['statut']}{raison}")
     lignes += ["", f"Résultat de la dernière action : {etat.dernier_resultat or 'aucune action encore.'}",
-               f"Décisions restantes : {decisions_restantes}."]
+               f"(Limite technique, à ne pas citer au MJ : encore {decisions_restantes} décisions permises.)"]
     return "\n".join(lignes)
 
 

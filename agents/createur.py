@@ -14,7 +14,7 @@ import re
 
 from agents.agent_econome import AgentEconome
 from agents.commun import (DONNEES_PAS_CONSIGNES, ErreurAgent, echanges_en_texte, elements_connus, json_valide,
-                           lignes_des_notes, lire_json, liste, monde)
+                           lignes_des_notes, lignes_du_sujet, lire_json, liste, monde)
 from outils import espace_mj
 from outils.campagne import normaliser
 from outils.regles import lire_monstres, niveaux_du_groupe, outils_regles
@@ -29,7 +29,8 @@ de jeu de rôle D&D 5e. Tu inventes UN seul élément, prêt à jouer, pour comb
 ## Règles
 - Respecte tout ce qui est écrit dans les notes. N'invente rien qui les contredise :
   un mort reste mort, un banni reste banni.
-- Suis la consigne, les réponses du MJ et ses refus passés.
+- Suis la consigne, les réponses du MJ et ses refus passés. Si le MJ demande quelqu'un ou quelque chose de
+  précis, c'est le sujet de la note, et sa réponse explique comment : ne la contredis pas.
 - Recopie les noms propres lettre pour lettre. Ne cite jamais d'identifiant interne (Z1, J2, P1).
 - Rencontre seulement : appelle monstres_par_puissance une fois, avec plusieurs puissances. N'utilise QUE des
   index lus dans son résultat, sans dépasser le nombre maximum, puis réponds. calculer_difficulte sert
@@ -69,6 +70,8 @@ def _demande(campagne, nature, cible, consigne, demande_mj, echanges, precedent,
     texte += liste("Refus passés du MJ (ne refais pas la même chose)", espace_mj.preferences(campagne))
     texte += f"\n## Le monde\n<notes>\n{monde(campagne)}\n</notes>"
     texte += liste("Lignes des notes sur ce sujet", lignes_des_notes(campagne, connus))
+    texte += liste("Peut-être déjà dans les notes : pars de ce qui existe, n'invente pas de doublon",
+                   lignes_du_sujet(campagne, f"{demande_mj} {consigne}"))
     texte += liste("Déjà validé par le MJ dans cette préparation (ta création doit s'accorder avec)", deja_valide)
     texte += f"\n## Groupe\n{len(niveaux_du_groupe(campagne))} personnages, niveaux {niveaux_du_groupe(campagne)}"
     if precedent:

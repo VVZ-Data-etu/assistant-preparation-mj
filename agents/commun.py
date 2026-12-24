@@ -118,6 +118,24 @@ def lignes_des_notes(campagne, mots, maximum=24):
     return lignes[:maximum]
 
 
+def lignes_du_sujet(campagne, texte):
+    """
+    Lignes des notes qui parlent du même sujet avec un mot de la même famille : « un forgeron » trouve
+    « Forge de Garet ». Un mot présent partout (plus de 5 lignes) n'apprend rien : il est ignoré.
+    """
+    connus = elements_connus(campagne, texte)  # déjà cherchés par leur nom exact
+    lignes = []
+    for mot in dict.fromkeys(re.findall(r"[a-z]{5,}", lecture.normaliser(texte))):
+        if mot in connus or mot in MOTS_LIAISON:
+            continue
+        trouvees = [f"{chemin}:{numero} {ligne.strip()[:220]}" for chemin, contenu in _textes(campagne)
+                    for numero, ligne in enumerate(contenu.splitlines(), start=1)
+                    if re.search(rf"\b{mot[:5]}", lecture.normaliser(ligne))]
+        if len(trouvees) <= 5:
+            lignes += [ligne for ligne in trouvees if ligne not in lignes]
+    return lignes[:10]
+
+
 def monde(campagne):
     try:
         return lecture._lire(campagne, "mj/monde.md").strip()

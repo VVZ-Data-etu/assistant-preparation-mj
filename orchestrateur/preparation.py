@@ -22,11 +22,12 @@ import uuid
 import openai
 
 from agents import analyste_monde, createur, gardien
-from agents.commun import ErreurAgent, sortis_de_l_histoire
+from agents.commun import ErreurAgent, echanges_en_texte, sortis_de_l_histoire
 from common import llm, traces
 from orchestrateur import superviseur
 from orchestrateur.etat import RACINE_SORTIES, EtatPreparation, charger, lister  # noqa: F401 (utilisés par l'interface)
 from outils import espace_mj, reglages_llm
+from outils.campagne import normaliser
 
 try:
     from agents import analyste_joueurs
@@ -42,7 +43,7 @@ BUDGET_TOKENS = 60_000            # remplacés par LLM_BUDGET_TOKENS et LLM_BUDG
 BUDGET_APPELS = 25
 
 MJ = "MJ"
-OPTIONS_CONFLIT = ["Respecter mes notes", "Garder ma demande, avec une explication dans l'histoire"]
+OPTIONS_CONFLIT = [gardien.RESPECTER_NOTES, "Garder ma demande, avec une explication dans l'histoire"]
 
 
 class ReponseInvalide(ValueError):
@@ -229,6 +230,11 @@ def _creer(etat, arguments):
     if len(refusees) >= MAX_PROPOSITIONS_PAR_SUJET:
         raise ActionRefusee(f"Le MJ a déjà refusé {len(refusees)} propositions sur ce sujet : passer à autre chose.")
 
+    if etat.creation is None and not cible and any(
+            p["statut"] in ("validee", "modifiee") and p["nature"] == nature
+            and normaliser(p.get("consigne") or "") == normaliser(consigne) for p in deja):
+        raise ActionRefusee("Déjà créé et validé par le MJ avec la même consigne : si la demande est satisfaite, terminer.")
+
     if etat.creation is None:  # sinon : reprise après une erreur, les essais déjà payés sont gardés
         precedent = None
         if deja and deja[-1]["statut"] == "refusee":
@@ -256,12 +262,14 @@ def _creer(etat, arguments):
         return "Le gardien demande au MJ : sa demande contredit ses notes."
     creation, etat.creation = etat.creation, None
     avis = creation["avis"] or _avis_sans_gardien(etat, creation["brouillon"])
+    creation["brouillon"]["consigne"] = consigne
     return _proposer(etat, cle, creation["brouillon"], creation["essais"], avis)
 
 
 def _avis_sans_gardien(etat, brouillon):
     """Le gardien n'a pas pu juger (réponse illisible, budget atteint) : le contrôle en code reste fait."""
-    problemes, calcul, avertissements = gardien.controle_code(etat.campagne, brouillon, etat.demande)
+    souhaits = " ".join([etat.demande, *echanges_en_texte(etat.echanges)])
+    problemes, calcul, avertissements = gardien.controle_code(etat.campagne, brouillon, souhaits, etat.demande)
     return {"problemes": problemes, "difficulte": calcul, "avertissements": avertissements + [
         "Cette version n'a pas été vérifiée par le gardien : relisez-la avec attention."]}
 
