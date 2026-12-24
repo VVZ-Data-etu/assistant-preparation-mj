@@ -20,6 +20,9 @@ pip install -r requirements.txt
 cp .env.example .env               # Windows : copy .env.example .env
 ```
 
+Si PowerShell refuse l'activation (« l'exécution de scripts est désactivée »), lancez d'abord
+`Set-ExecutionPolicy -Scope Process RemoteSigned` dans la même fenêtre.
+
 Ouvrez `.env` et collez votre clé API Groq (gratuite sur <https://console.groq.com>, menu *API Keys*).
 Le fichier `.env` ne doit jamais aller sur Git : il est dans le `.gitignore`.
 
