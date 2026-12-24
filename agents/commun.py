@@ -12,6 +12,12 @@ MOTS_LIAISON = {"avec", "avant", "apres", "chez", "comme", "contre", "dans", "de
                 "puis", "quand", "sans", "selon", "sous", "vers", "voir", "alors", "aussi", "meme", "leur", "leurs",
                 "que", "qui", "est", "sont", "par", "sur", "les", "des", "une", "aux"}
 
+# Question posée quand la demande du MJ cite un élément que ses notes disent mort ou banni, et ses réponses
+QUESTION_RETOUR = "Que voulez-vous faire de"
+RESPECTER_NOTES = "Respecter mes notes"
+GARDER_DEMANDE = "Garder ma demande"
+SEULEMENT_CITE = "Il est seulement cité, il ne revient pas"
+
 
 class ErreurAgent(Exception):
     """L'agent n'a pas rendu de résultat utilisable : l'orchestrateur en est informé et décide de la suite."""
@@ -80,11 +86,31 @@ def sortis_de_l_histoire(campagne, texte):
     trouves = []
     for mot in elements_connus(campagne, texte):
         motif = re.compile(rf"\b{re.escape(mot)}\W+(?:(?!pas\b|jamais\b|qui\b)\w+\W+){{0,3}}?{fins}\b")
-        for ligne in lignes_des_notes(campagne, [mot]):
+        for ligne in lignes_des_notes(campagne, [mot], maximum=100, par_mot=100):
             if motif.search(lecture.normaliser(ligne.partition(" ")[2])):
                 trouves.append((mot, ligne))
-                break
     return trouves
+
+
+def retour_decide(campagne, demande, echanges):
+    """
+    Le MJ a demandé un mort ou un banni, la question lui a été posée et il a choisi de garder sa demande :
+    (nom, [lignes des notes qui ne tiennent plus], sa réponse). Toute autre réponse n'annule rien : le mort
+    peut être seulement cité (« un garde du manoir du baron »).
+    """
+    for e in reversed(echanges):
+        _, posee, suite = e.get("question", "").partition(QUESTION_RETOUR)
+        if posee:
+            nom, reponse = lecture.normaliser(suite).strip(" ?"), str(e.get("reponse") or "")
+            if lecture.normaliser(reponse).startswith(lecture.normaliser(GARDER_DEMANDE)):
+                return nom, [ligne for mot, ligne in sortis_de_l_histoire(campagne, demande) if mot == nom], reponse
+            break
+    return "", [], ""
+
+
+def annoter(lignes, ecartees, reponse):
+    """Écrit la décision du MJ à côté des lignes qu'elle remplace : sans cela, le modèle suit la note."""
+    return [f"{ligne} [NE TIENT PLUS, le MJ a décidé : {reponse}]" if ligne in ecartees else ligne for ligne in lignes]
 
 
 def noms_mal_ecrits(campagne, texte):
@@ -103,8 +129,8 @@ def noms_mal_ecrits(campagne, texte):
     return list(trouves.items())
 
 
-def lignes_des_notes(campagne, mots, maximum=24):
-    """Les lignes des notes et du journal qui citent ces mots, au plus 5 par mot (fichier:ligne texte)."""
+def lignes_des_notes(campagne, mots, maximum=24, par_mot=5):
+    """Les lignes des notes et du journal qui citent ces mots, au plus `par_mot` par mot (fichier:ligne texte)."""
     lignes = []
     for mot in mots:
         motif = re.compile(rf"\b{re.escape(mot)}\b")
@@ -112,7 +138,7 @@ def lignes_des_notes(campagne, mots, maximum=24):
         for chemin, contenu in _textes(campagne):
             for numero, ligne in enumerate(contenu.splitlines(), start=1):
                 entree = f"{chemin}:{numero} {ligne.strip()[:220]}"
-                if trouvees < 5 and motif.search(lecture.normaliser(ligne)) and entree not in lignes:
+                if trouvees < par_mot and motif.search(lecture.normaliser(ligne)) and entree not in lignes:
                     lignes.append(entree)
                     trouvees += 1
     return lignes[:maximum]
@@ -136,9 +162,12 @@ def lignes_du_sujet(campagne, texte):
     return lignes[:10]
 
 
-def monde(campagne):
+def monde(campagne, ecartees=(), reponse=""):
+    """mj/monde.md en entier, avec la décision du MJ à côté des lignes qu'elle remplace (voir annoter)."""
+    annulees = {ligne.partition(" ")[2] for ligne in ecartees if ligne.startswith("mj/monde.md:")}
     try:
-        return lecture._lire(campagne, "mj/monde.md").strip()
+        lignes = lecture._lire(campagne, "mj/monde.md").strip().splitlines()
+        return "\n".join(annoter([ligne], [ligne] if ligne.strip()[:220] in annulees else [], reponse)[0] for ligne in lignes)
     except FileNotFoundError:
         return "(pas de fichier monde.md)"
 

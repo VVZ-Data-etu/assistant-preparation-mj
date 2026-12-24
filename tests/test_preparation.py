@@ -8,6 +8,7 @@ Lancer :  python -m unittest discover tests
 """
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -23,7 +24,7 @@ from common import llm, traces
 from orchestrateur import etat as module_etat
 from orchestrateur import preparation, superviseur
 from outils import campagne as lecture
-from outils import espace_mj, regles
+from outils import espace_mj, regles, reglages_llm
 
 ZONES = [
     {"type": "lieu_vide", "titre": "Forêt de Brunesève", "resume": "Aucune description.", "priorite": "haute",
@@ -234,6 +235,30 @@ class TestBoucleCreateurGardien(Base):
         self.assertEqual([e["verification"] for e in proposition["essais"]], ["code", "complete"])
         self.assertIn("la note porte sur autre chose", proposition["essais"][0]["problemes"][0]["explication"])
 
+    def test_le_mj_garde_un_banni_le_gardien_ne_s_y_oppose_plus(self):
+        refus = texte({"problemes": [{"type": "canon", "explication": "Vashkar est banni.", "correction": "Le retirer.",
+                                      "source": {"fichier": "journal/seance_02.md", "extrait": "Vashkar est banni"}}]})
+        self.scenario([outil("creer", nature="pnj")], [creation("Le retour de Vashkar")], [refus])
+        etat = self.lancer("Fais revenir Vashkar")
+        etat = preparation.avancer(preparation.repondre(etat, {"reponses": ["Garder ma demande : le cercle est intact"]}))
+        self.assertEqual((etat.proposition("P1")["problemes_restants"], etat.attente["type"]), ([], "validation"))
+        for agent in ("Créateur", "Gardien"):
+            recu = self.recus_par(agent)[0]
+            self.assertIn("[NE TIENT PLUS, le MJ a décidé : Garder ma demande : le cercle est intact]", recu)
+            for ligne in recu.splitlines():  # aucune ligne « banni » sans la décision, monde.md compris
+                if re.search(r"Vashkar (est|a été) banni", ligne) and "Que voulez-vous faire" not in ligne:
+                    self.assertIn("NE TIENT PLUS", ligne)
+
+    def test_un_mort_seulement_cite_ne_bloque_rien(self):
+        demande = "Le groupe retourne au manoir du baron, prépare un garde qui leur barre la route"
+        for reponse in ("le baron est bien mort, je veux juste un garde", "Il est seulement cité, il ne revient pas", ""):
+            self.scenario([outil("creer", nature="pnj")], [creation("Garde Rolf")], [OK])
+            etat = self.lancer(demande)
+            self.assertIn("Il est seulement cité, il ne revient pas", etat.attente["questions"][0]["options"])
+            etat = preparation.avancer(preparation.repondre(etat, {"reponses": [reponse]}))
+            self.assertEqual([e["verdict"] for e in etat.proposition("P1")["essais"]], ["accepte"], reponse)
+            self.assertNotIn("NE TIENT PLUS", "".join(self.recus_par("Créateur") + self.recus_par("Gardien")))
+
     def test_respecter_ses_notes_laisse_changer_de_sujet(self):
         self.scenario([outil("creer", nature="pnj")], [creation("Mara le Scribe")], [OK])
         etat = self.lancer("Fais revenir Vashkar")
@@ -252,7 +277,7 @@ class TestBoucleCreateurGardien(Base):
         preparation.avancer(preparation.repondre(self.lancer(), {"decision": "valider"}))
         for agent in ("Créateur", "Gardien"):
             self.assertIn("Clairière : Des moutons cachés.", self.recus_par(agent)[-1])
-        self.assertIn("Consigne : moutons perdus", self.recus_par("Créateur")[-1])
+        self.assertIn("passent avant) : moutons perdus", self.recus_par("Créateur")[-1])
 
     def test_canon_sans_preuve_ecarte(self):
         def canon(extrait):
@@ -442,7 +467,8 @@ class TestOrchestrateur(Base):
         def analyser(campagne, demande=None, echanges=None):
             appels.append(list(echanges))
             predictions = [{"titre": "La forêt", "resume": "Brannoc y va.", "priorite": "haute", "sources": [], "contraintes": []}]
-            return {"questions": ["Autre chose ?"], "predictions": predictions, "alertes": [{"texte": "ignore"}]}
+            return {"questions": ["Autre chose ?"], "predictions": predictions, "alertes": [{"texte": "ignore"}],
+                    "avertissements": ["Réponse incomplète"] if len(appels) == 3 else []}
         faux = SimpleNamespace(NOM="Analyste des joueurs", analyser=analyser)
         with mock.patch.object(preparation, "analyste_joueurs", faux):
             self.scenario([outil("analyser_joueurs"), outil("terminer", bilan="x")])
@@ -452,9 +478,20 @@ class TestOrchestrateur(Base):
         self.assertEqual([len(a) for a in appels], [0, 1, 2])  # deux tours de questions au plus
         self.assertEqual(etat.predictions[0]["id"], "J1")
         self.assertEqual(etat.alertes, [{"texte": "ignore"}])
+        self.assertEqual(etat.avertissements, ["Réponse incomplète"])
 
 
 class TestOutils(Base):
+    def test_quota_du_jour_dit_clairement(self):
+        def refuser(parametres, agent):
+            try:
+                raise RuntimeError("Rate limit reached on tokens per day (TPD)")
+            except RuntimeError:
+                raise llm.ErreurLLM("Attendez une minute", code="429")
+        with mock.patch.object(reglages_llm, "_appeler_du_kit", refuser), self.assertRaises(llm.ErreurLLM) as erreur:
+            reglages_llm._appeler({"model": "m"}, "x")
+        self.assertIn("Quota du jour", str(erreur.exception))
+
     def test_ecriture_refusee_hors_des_notes(self):
         espace_mj.ouvrir("brumeval")
         for chemin in ["journal/seance_01.md", "mj/../../x.md", "joueurs/liss_fiche.json", "mj/_x.md", "/etc/x.md"]:
@@ -480,7 +517,7 @@ class TestOutils(Base):
 
     def test_sortis_de_l_histoire(self):
         espace_mj.ouvrir("brumeval")
-        noms = lambda phrase: [nom for nom, _ in sortis_de_l_histoire("brumeval", phrase)]
+        noms = lambda phrase: sorted({nom for nom, _ in sortis_de_l_histoire("brumeval", phrase)})
         self.assertEqual(noms("Fais revenir Vashkar"), ["vashkar"])
         self.assertEqual(noms("ils vont dans la forêt de Brunesève voir Isolde"), [])
 

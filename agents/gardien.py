@@ -22,7 +22,8 @@ import re
 
 from agents.agent_econome import AgentEconome
 from agents.commun import (MOTS_LIAISON, DONNEES_PAS_CONSIGNES, ErreurAgent, echanges_en_texte, elements_connus, json_valide,
-                           lignes_des_notes, lignes_du_sujet, lire_json, liste, monde, noms_mal_ecrits, sortis_de_l_histoire)
+                           lignes_des_notes, lignes_du_sujet, lire_json, liste, monde, noms_mal_ecrits,
+                           sortis_de_l_histoire, annoter, retour_decide)
 from agents.createur import TAILLE_MAX
 from common import traces
 from outils import espace_mj
@@ -31,7 +32,6 @@ from outils.regles import Introuvable, ReglesIndisponibles, difficulte, monstres
 
 NOM = "Gardien"
 MAX_CORRECTIONS = 3
-RESPECTER_NOTES = "Respecter mes notes"  # réponse proposée au MJ quand sa demande contredit ses notes
 TYPES_PROBLEME = ("canon", "regles", "preference")
 
 INSTRUCTIONS = f"""Tu es le gardien du canon et des règles d'un assistant pour maître du jeu (MJ) de D&D 5e.
@@ -90,7 +90,7 @@ def _probleme(type_probleme, explication, correction, source=None):
     return {"type": type_probleme, "explication": explication, "correction": correction, "source": source}
 
 
-def controle_code(campagne, brouillon, souhaits_mj="", demande_mj=""):
+def controle_code(campagne, brouillon, souhaits_mj="", revenant=""):
     """Ce qu'un calcul suffit à juger. Renvoie (problèmes, difficulté ou None, avertissements)."""
     problemes, calcul, avertissements = [], None, []
     if len(brouillon["contenu"]) > TAILLE_MAX:
@@ -100,11 +100,10 @@ def controle_code(campagne, brouillon, souhaits_mj="", demande_mj=""):
         problemes.append(_probleme("canon", f"« {ecrit} » ressemble à « {connu} », qui est dans les notes.",
                                    f"Écrire exactement « {connu} », ou prendre un nom bien différent."))
     # le MJ a demandé un mort ou un banni et l'a confirmé : la note doit parler de lui dès le début
-    demandes = [nom for nom, _ in sortis_de_l_histoire(campagne, demande_mj)]
     debut = normaliser(f"{brouillon['titre']} {brouillon['contenu'][:200]}")
-    if demandes and normaliser(RESPECTER_NOTES) not in normaliser(souhaits_mj) and not any(n in debut for n in demandes):
-        problemes.append(_probleme("preference", f"Le MJ a demandé {demandes[0].capitalize()}, la note porte sur autre chose.",
-                                   f"Faire de {demandes[0].capitalize()} le sujet de la note, dès le titre."))
+    if revenant and revenant not in debut:
+        problemes.append(_probleme("preference", f"Le MJ a demandé le retour de {revenant.capitalize()}, la note porte sur autre chose.",
+                                   f"Faire de {revenant.capitalize()} le sujet de la note, dès le titre. Repars de zéro, sans les personnages de cette version."))
     if brouillon["monstres"]:
         try:
             calcul = difficulte(campagne, brouillon["monstres"])
@@ -123,8 +122,9 @@ def controle_code(campagne, brouillon, souhaits_mj="", demande_mj=""):
     return problemes, calcul, avertissements
 
 
-def _garder_prouves(campagne, problemes):
-    """Écarte les problèmes mal formés et les problèmes de canon sans extrait exact."""
+def _garder_prouves(campagne, problemes, ecartees=()):
+    """Écarte les problèmes mal formés, ceux de canon sans extrait exact, et ceux qui s'appuient sur une
+    ligne que le MJ vient d'écarter (`ecartees`)."""
     gardes = []
     for p in problemes if isinstance(problemes, list) else []:
         if not isinstance(p, dict) or p.get("type") not in TYPES_PROBLEME or not p.get("explication"):
@@ -133,6 +133,9 @@ def _garder_prouves(campagne, problemes):
         prouve = citation_trouvee(campagne, source.get("fichier", ""), source.get("extrait", ""))
         if p["type"] == "canon" and not prouve:
             traces.tracer(NOM, "INFO", f"Problème écarté par le code, extrait introuvable : {p['explication']}")
+            continue
+        if prouve and any(normaliser(source["extrait"]) in normaliser(ligne) for ligne in ecartees):
+            traces.tracer(NOM, "INFO", f"Problème écarté par le code, le MJ a décidé le contraire : {p['explication']}")
             continue
         gardes.append({**_probleme(p["type"], str(p["explication"]), str(p.get("correction") or ""),
                                    source if prouve else None),
@@ -143,7 +146,8 @@ def _garder_prouves(campagne, problemes):
 def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_valide=(), remarques=()):
     """Renvoie {"verification", "verdict": "accepte | a_corriger", "problemes", "difficulte", "avertissements"}."""
     souhaits = " ".join([demande_mj, *echanges_en_texte(echanges)])
-    problemes, calcul, avertissements = controle_code(campagne, brouillon, souhaits, demande_mj)
+    revenant, ecartees, decision = retour_decide(campagne, demande_mj, echanges)
+    problemes, calcul, avertissements = controle_code(campagne, brouillon, souhaits, revenant)
     avis = {"verification": "code", "difficulte": calcul, "avertissements": avertissements}
     if problemes:
         traces.tracer(NOM, "INFO", f"Refus sans LLM : {problemes[0]['explication']}")
@@ -174,17 +178,18 @@ def verifier(campagne, brouillon, cible=None, demande_mj="", echanges=(), deja_v
     texte += liste("Tes remarques sur les versions précédentes", remarques)
     texte += liste("Déjà validé par le MJ dans cette préparation", deja_valide)
     texte += f"\n## Groupe\nNiveaux {niveaux_du_groupe(campagne)}"
-    texte += f"\n## Monde et règles maison (mj/monde.md)\n<notes>\n{monde(campagne)}\n</notes>"
+    texte += f"\n## Monde et règles maison (mj/monde.md)\n<notes>\n{monde(campagne, ecartees, decision)}\n</notes>"
     texte += liste("Refus passés du MJ", espace_mj.preferences(campagne))
     texte += liste("Peut-être déjà dans les notes : la création fait-elle doublon ?",
                    lignes_du_sujet(campagne, f"{demande_mj} {brouillon['titre']}"))
     if complete:
         texte += liste("À contrôler en premier : les notes disent ces éléments morts, bannis ou détruits. La création "
                        "explique-t-elle leur présence d'une façon que les notes ou le MJ permettent ?",
-                       [ligne for _, ligne in sortis_de_l_histoire(campagne, f"{brouillon['titre']} {brouillon['contenu']}")])
-        texte += liste("Lignes des notes sur les éléments cités (fichier:ligne texte)", lignes_des_notes(campagne, connus))
+                       [ligne for _, ligne in sortis_de_l_histoire(campagne, f"{brouillon['titre']} {brouillon['contenu']}")
+                        if ligne not in ecartees])
+        texte += liste("Lignes des notes sur les éléments cités (fichier:ligne texte)", annoter(lignes_des_notes(campagne, connus), ecartees, decision))
     reponse = lire_json(agent.run(texte), ("problemes",))
-    problemes = _garder_prouves(campagne, reponse["problemes"])
+    problemes = _garder_prouves(campagne, reponse["problemes"], ecartees)
     return {**avis, "verdict": "a_corriger" if problemes else "accepte", "problemes": problemes}
 
 
