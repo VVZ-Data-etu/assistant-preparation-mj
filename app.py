@@ -97,6 +97,9 @@ def reprendre(identifiant, en_copie=False):
     memoire.traces = relire(fichier_traces(etat))
     dire("user", propre(etat.demande))
     dire("assistant", "Préparation rouverte là où elle s'était arrêtée.")
+    if not memoire.traces and etat.consommation["tokens"]:  # faite dans le terminal, sans l'interface
+        dire("assistant", f"Elle a déjà utilisé {etat.consommation['tokens']} tokens en {etat.consommation['appels']} "
+                          "appels, hors de cette interface : ils ne sont pas dans le panneau.")
     annoncer_la_fin()
 
 
