@@ -87,6 +87,12 @@ class TestOutils(unittest.TestCase):
         self.assertTrue(citation_trouvee("brumeval", "joueurs/brannoc_fiche.json",
                                          "objectif : retrouver la trace de son frère disparu"))
 
+    def test_citation_trop_courte_refusee(self):
+        self.assertFalse(citation_trouvee("brumeval", "journal/seance_03.md", "e"))
+        self.assertFalse(citation_trouvee("brumeval", "journal/seance_03.md", "le ... de"))
+        self.assertFalse(citation_trouvee("brumeval", "journal/seance_03.md", "dans le"))
+        self.assertTrue(citation_trouvee("brumeval", "mj/intrigues/lanterne_grise.md", "3. ???"))
+
     def test_noms_sans_fiche(self):
         noms = detecter_noms_sans_fiche("brumeval")["candidats"]
         for attendu in ["Maëlle", "Tomas", "Garet", "Brunesève"]:
@@ -139,7 +145,7 @@ class TestAnalyste(unittest.TestCase):
         texte = json.dumps(REPONSE_FINALE, ensure_ascii=False)
         coupe = texte[:texte.index('"Le dragon"') + 5]
         with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content=coupe, tool_calls=None)), \
-             mock.patch("agents.analyste_monde.chat", side_effect=AssertionError("pas d'appel de réparation")):
+             mock.patch("agents.analyste_monde.chat_avec_reessai", side_effect=AssertionError("pas d'appel de réparation")):
             resultat = analyste_monde.analyser("brumeval")
         self.assertTrue(resultat["reponse_coupee"])
         self.assertEqual([z["titre"] for z in resultat["zones"]], ["La vieille Maëlle", "Le baron : vivant ou mort ?"])
@@ -157,6 +163,35 @@ class TestAnalyste(unittest.TestCase):
         with mock.patch("agents.agent_econome.chat", modele):
             self.assertEqual(len(analyste_monde.analyser("brumeval")["zones"]), 3)
 
+    def test_zones_mal_formees_rejetees_sans_planter(self):
+        bonne = {"fichier": "journal/seance_03.md", "extrait": "le baron est mort l'hiver dernier"}
+        cas = [
+            {"type": ["pnj_fantome"], "titre": "t", "resume": "r", "priorite": "haute", "sources": [bonne]},
+            {"type": "pnj_fantome", "titre": "t", "resume": "r", "priorite": "haute",
+             "sources": [{"fichier": 3, "extrait": 4}]},
+            {"type": "contradiction", "titre": "t", "resume": "r", "priorite": "haute", "sources": [bonne, dict(bonne)]},
+            {"type": "pnj_fantome", "titre": "t", "resume": "r", "priorite": "haute", "sources": "pas une liste"},
+        ]
+        for zone in cas:
+            self.assertTrue(analyste_monde.verifier_zone("brumeval", zone), zone)
+        ok = {"type": "pnj_fantome", "titre": "t", "resume": "r", "priorite": "Haute", "sources": [bonne]}
+        self.assertEqual(analyste_monde.verifier_zone("brumeval", ok), [])
+        self.assertEqual(ok["priorite"], "haute")
+
+    def test_erreur_413_devient_erreur_llm(self):
+        import openai
+        from common.llm import ErreurLLM
+        # erreur 413 telle que la lève le SDK openai (construite sans réseau)
+        erreur = openai.APIStatusError.__new__(openai.APIStatusError)
+        Exception.__init__(erreur, "Request too large")
+        erreur.status_code, erreur.message = 413, "Request too large"
+        def modele(*a, **k):
+            raise erreur
+        with mock.patch("agents.agent_econome.chat", modele):
+            with self.assertRaises(ErreurLLM) as contexte:
+                analyste_monde.analyser("brumeval")
+        self.assertEqual(contexte.exception.code, "413")
+
     def test_sans_json_echoue(self):
         """Pas de JSON (ex. appel d'outil écrit en texte) : une nouvelle demande, puis une erreur claire."""
         appels = []
@@ -169,9 +204,40 @@ class TestAnalyste(unittest.TestCase):
         self.assertEqual(len(appels), 2)
 
     def test_json_casse_repare(self):
-        with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content='{"zones": [oups', tool_calls=None)), \
-             mock.patch("agents.analyste_monde.chat", lambda *a, **k: SimpleNamespace(content='{"zones": []}', tool_calls=None)):
+        reponses = ['{"zones": [oups', '{"zones": []}']
+        with mock.patch("agents.agent_econome.chat", lambda *a, **k: SimpleNamespace(content=reponses.pop(0), tool_calls=None)):
             self.assertEqual(analyste_monde.analyser("les_saules")["zones"], [])
+
+    def test_erreur_503_partout_devient_erreur_llm(self):
+        """Un 503 pendant la 2e demande de fin ou la réparation du JSON ne sort pas tel quel."""
+        import openai
+        from common.llm import ErreurLLM
+        erreur = openai.APIStatusError.__new__(openai.APIStatusError)
+        Exception.__init__(erreur, "Service Unavailable")
+        erreur.status_code, erreur.message = 503, "Service Unavailable"
+        for premiere in ["<tool_call>", '{"zones": [oups']:   # 2e demande de fin, puis réparation
+            reponses = [SimpleNamespace(content=premiere, tool_calls=None), erreur]
+            def modele(*a, **k):
+                r = reponses.pop(0)
+                if isinstance(r, Exception):
+                    raise r
+                return r
+            with mock.patch("agents.agent_econome.chat", modele):
+                with self.assertRaises(ErreurLLM) as contexte:
+                    analyste_monde.analyser("les_saules")
+            self.assertEqual(contexte.exception.code, "503")
+
+    def test_lecture_coupee_signalee(self):
+        faux = FauxModele()
+        with mock.patch("outils.campagne.TAILLE_MAX", 300), mock.patch("agents.agent_econome.chat", faux):
+            resultat = analyste_monde.analyser("brumeval")
+        self.assertIn("dossier mj", resultat["lectures_coupees"])
+
+    def test_priorite_invalide_mise_a_moyenne(self):
+        zone = {"type": "pnj_fantome", "titre": "t", "resume": "r", "priorite": "urgente",
+                "sources": [{"fichier": "journal/seance_03.md", "extrait": "le baron est mort l'hiver dernier"}]}
+        self.assertEqual(analyste_monde.verifier_zone("brumeval", zone), [])
+        self.assertEqual(zone["priorite"], "moyenne")
 
 if __name__ == "__main__":
     unittest.main()

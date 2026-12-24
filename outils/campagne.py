@@ -19,10 +19,14 @@ import re
 import unicodedata
 from pathlib import Path
 
+from common import traces
 from common.llm import schema_outil
 
 RACINE_CAMPAGNES = Path(__file__).resolve().parent.parent / "donnees" / "campagnes"
-TAILLE_MAX = 20_000  # caractères renvoyés au maximum par un appel d'outil (garde-fou de tokens)
+# Caractères renvoyés au maximum par un appel d'outil (garde-fou de tokens). 8 000 caractères
+# ≈ 2 700 tokens : avec le prompt (~2 000) et les autres lectures, une requête reste sous la limite
+# de 7 000 tokens de Groq gratuit. Limite connue : une campagne plus grosse est lue tronquée.
+TAILLE_MAX = 8_000
 DOSSIERS = {"mj": "mj", "journal": "journal", "fiches_joueurs": "joueurs"}
 
 
@@ -71,9 +75,12 @@ def _lire(campagne, chemin_relatif):
     return fichier.read_text(encoding="utf-8")
 
 
-def _limiter(texte):
+def _limiter(texte, etat=None, quoi=""):
     if len(texte) <= TAILLE_MAX:
         return texte
+    if etat is not None:  # signalé dans le résultat : l'agent n'a pas tout vu
+        etat.setdefault("lectures_coupees", []).append(quoi)
+    traces.tracer("Outils campagne", "INFO", f"Lecture coupée à {TAILLE_MAX} caractères : {quoi}")
     return texte[:TAILLE_MAX] + f"\n[... coupé à {TAILLE_MAX} caractères : lis les fichiers un par un avec lire_fichier]"
 
 
@@ -84,7 +91,8 @@ def _limiter(texte):
 # modèle oublie un argument, il reçoit un message d'erreur clair et se corrige au tour suivant.
 # Avec un argument « obligatoire », Groq refuse lui-même l'appel (erreur 400) et la boucle s'arrête.
 
-def outils_analyste_monde(campagne):
+def outils_analyste_monde(campagne, etat=None):
+    """etat : (facultatif) dictionnaire où les outils notent les lectures coupées."""
     dossier_campagne(campagne)  # vérifie tout de suite que la campagne existe
 
     def lister_fichiers():
@@ -94,13 +102,13 @@ def outils_analyste_monde(campagne):
         if dossier not in DOSSIERS:
             return {"erreur": f"Dossier inconnu : {dossier!r}. Choix : {list(DOSSIERS)}"}
         morceaux = [f"=== {c}\n{texte_utile(campagne, c)}" for c in fichiers_autorises(campagne, dossier)]
-        return _limiter("\n\n".join(morceaux)) or "(dossier vide)"
+        return _limiter("\n\n".join(morceaux), etat, f"dossier {dossier}") or "(dossier vide)"
 
     def lire_fichier(chemin=None):
         if not chemin:
             return {"erreur": "Argument manquant : chemin. Exemple : lire_fichier(chemin=\"mj/monde.md\")"}
         try:
-            return _limiter(_lire(campagne, chemin))
+            return _limiter(_lire(campagne, chemin), etat, chemin)
         except (PermissionError, FileNotFoundError) as erreur:
             return {"erreur": str(erreur)}
 
@@ -165,9 +173,18 @@ def chercher_dans_campagne(campagne, texte):
     return {"recherche": texte, "nombre": len(resultats), "resultats": lignes}
 
 
+TAILLE_MIN_MORCEAU = 5  # « e » ou « le ... de » se trouvent partout : ce n'est pas une preuve
+
+
+def _morceau_probant(morceau):
+    mots = [m for m in re.split(r"[\s'’,;:!?()-]+", morceau) if m]
+    return len(morceau) >= TAILLE_MIN_MORCEAU and any(m not in MOTS_COMMUNS for m in mots)
+
+
 def citation_trouvee(campagne, chemin, extrait):
-    """Pour le code : True si `extrait` figure vraiment dans `chemin` (sert à rejeter les citations inventées)."""
-    if not extrait or not autorise(chemin or ""):
+    """Pour le code : True si `extrait` figure vraiment dans `chemin` (sert à rejeter les citations
+    inventées). Chaque morceau doit faire au moins 5 caractères et contenir un mot non banal."""
+    if not isinstance(chemin, str) or not isinstance(extrait, str) or not extrait or not autorise(chemin):
         return False
     try:
         # le texte tel que le modèle l'a vu (fiches JSON : « cle : valeur ») et le fichier brut
@@ -177,7 +194,7 @@ def citation_trouvee(campagne, chemin, extrait):
     morceau = normaliser(extrait).strip(" .\"'…")
     # un extrait coupé par « ... » est accepté si chacun de ses morceaux est présent
     morceaux = [m.strip(" .\"'") for m in re.split(r"\.\.\.|…", morceau) if m.strip(" .\"'")]
-    return bool(morceaux) and all(m in contenu for m in morceaux)
+    return bool(morceaux) and all(_morceau_probant(m) and m in contenu for m in morceaux)
 
 
 # --- Noms sans fiche (code, aucun jugement) ------------------------------------
