@@ -250,7 +250,7 @@ def analyser(campagne, demande=None, echanges=None):
     demande  : (facultatif) la demande libre du MJ.
     echanges : [{"question", "reponse"}], la discussion déjà eue avec le MJ (vide au 1er appel).
     Renvoie {"questions": [{"texte", "options"}], "predictions": [...], "rejetees": [{"prediction",
-    "problemes"}], "alertes": [{"origine", "fichier", "texte"}]}. Si questions n'est pas vide, les poser
+    "problemes"}], "alertes": [{"origine", "fichier", "texte"}], "avertissements": [textes pour le MJ]}. Si questions n'est pas vide, les poser
     au MJ puis rappeler analyser() avec les réponses.
     """
     echanges = echanges or []
@@ -261,7 +261,7 @@ def analyser(campagne, demande=None, echanges=None):
 
     attendu = "predictions" if echanges else "questions"
     texte = creer_agent(campagne, attendu).run(_message(campagne, demande, echanges))
-    resultat = {"questions": [], "predictions": [], "rejetees": [], "alertes": alertes}
+    resultat = {"questions": [], "predictions": [], "rejetees": [], "alertes": alertes, "avertissements": []}
 
     if not echanges:
         resultat["questions"] = _nettoyer_questions(campagne, _lire_liste(texte, "questions")[0], MAX_QUESTIONS)
@@ -275,6 +275,9 @@ def analyser(campagne, demande=None, echanges=None):
         # toujours une erreur, même si le modèle rend une liste vide : le MJ ne doit pas croire
         # que ses joueurs n'ont aucun projet
         raise ErreurAnalyse(f"L'analyste des joueurs n'a rendu aucune prédiction lisible. Début : {(texte or '')[:200]!r}")
+    if not donnees:  # JSON coupé ou mal formé : le MJ doit savoir que la liste n'est pas complète
+        resultat["avertissements"].append(f"Réponse incomplète de l'analyste des joueurs : {len(brutes)} prédiction(s) "
+                                          "lisible(s), les autres sont perdues. Relancez pour une liste complète.")
     for brute in brutes[:MAX_PREDICTIONS]:
         prediction, problemes = verifier_prediction(campagne, brute, echanges)
         if problemes:

@@ -180,6 +180,9 @@ class TestDiscussion(unittest.TestCase):
         with avec(FauxModele(coupee)):
             resultat = analyste_joueurs.analyser("brumeval", None, [{"question": "q", "reponse": ""}])
         self.assertEqual(len(resultat["predictions"]), 1)
+        self.assertIn("Réponse incomplète", resultat["avertissements"][0])  # le MJ le sait
+        with avec(FauxModele({"predictions": [FORET]})):
+            self.assertEqual(analyste_joueurs.analyser("brumeval", None, [{"question": "q", "reponse": ""}])["avertissements"], [])
 
     def test_sortie_bizarre_sans_plantage(self):
         bizarres = [None, "texte", {"joueurs": "Liss", "titre": 3, "sources": "x"}, {"sources": [None, {}]}]

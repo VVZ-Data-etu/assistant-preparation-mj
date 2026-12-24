@@ -64,6 +64,8 @@ def afficher(resultat):
         traces.encadre("\n".join(lignes), p["titre"], "cyan")
     for r in resultat["rejetees"]:
         traces.encadre("\n".join(r["problemes"]), f"Rejetée par le code : {r['prediction'].get('titre')}", "red")
+    for texte in resultat["avertissements"]:
+        traces.encadre(texte, "Avertissement", "yellow")
     for a in resultat["alertes"]:
         traces.encadre(a["texte"], f"Alerte ({a['origine']}) {a['fichier'] or ''}", "red")
 
