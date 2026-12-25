@@ -144,3 +144,22 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Écarté** : Gradio (le kit du cours est en Streamlit) ; une page web en React (l'effort irait dans l'interface, pas dans les agents).
 - **Limite** : « Arrêter » agit entre deux traces. Un appel au modèle déjà parti se termine et ses tokens sont payés. L'interface est prévue pour un seul MJ à la fois.
 - **Question gênante** : « Et si un agent écrit un lien ou une image piégée ? » → Le Markdown venu des agents est neutralisé avant l'affichage (`propre()`), donc aucune image externe n'est chargée.
+
+## D17 · Mesures d'une préparation complète (25/12/2026)
+
+- **Protocole** : `scripts/mesurer_preparation.py`, trois exécutions de « Les joueurs vont sûrement aller dans la forêt, prépare-moi quelque chose. » sur Brumeval, avec qwen3.8-27b. Chaque exécution part des notes d'origine, sans analyse réutilisée, et le MJ simulé valide tout. Commit f4ad4fe.
+- **Résultat** : 3 exécutions terminées sur 3. En moyenne 11 appels, 33 600 tokens (30 666 en entrée, 2 934 en sortie), 0,036 $ et 256 s, dont 13 s d'appels au modèle ; le reste est surtout de l'attente due aux limites par minute de l'offre gratuite.
+
+| Agent | Appels | Tokens entrée | Tokens sortie | Coût ($) |
+|---|---:|---:|---:|---:|
+| Orchestrateur | 3,0 | 6 185 | 303 | 0,0062 |
+| Analyste du monde | 3,0 | 12 066 | 1 514 | 0,0157 |
+| Créateur | 1,7 | 2 979 | 873 | 0,0059 |
+| Gardien | 3,3 | 9 436 | 244 | 0,0085 |
+| **Total** | 11,0 | 30 666 | 2 934 | 0,0363 |
+
+- **Écart entre les exécutions** : de 24 669 à 42 499 tokens en entrée, de 0,028 à 0,051 $, de 182 à 393 s. La plus chère est celle où le gardien a refusé deux versions, dont une à tort.
+- **Première série, non retenue pour la moyenne** : 1 exécution terminée (10 appels, 29 003 tokens, 0,030 $), 1 arrêtée par la limite de sortie de Groq (voir D8), 1 non lancée.
+- **Limites de ces chiffres** : l'analyste des joueurs n'est appelé dans aucune des trois, son coût n'est pas compris. L'analyse de la 3e exécution a été coupée à 1 000 tokens : 7 zones gardées au lieu de 11, le MJ en a été averti. Le score de l'analyste du monde (D7) a été mesuré sans cette coupure.
+- **Qualité des 3 textes produits, relus un par un par Claude** : 0 s'adresse aux joueurs avec « vous », 0 donne un FP ; 3 sur 3 touchent au secret du culte sans dire que c'en est un ; 1 sur 3 contredit la chronologie des notes (il explique par le bannissement de Vashkar, en séance 2, des disparitions commencées en séance 1) et le gardien ne l'a pas vu.
+- **Question gênante** : « Votre gardien sert-il à quelque chose ? » → Il arrête une partie des erreurs (Frère Aubin placé dans la forêt, refusé à juste titre), en laisse passer d'autres et se trompe parfois. C'est pourquoi rien n'est écrit sans la validation du MJ.
