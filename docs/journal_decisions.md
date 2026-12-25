@@ -165,3 +165,24 @@ Format : **Décision** · options écartées · pourquoi · ce qui casserait si 
 - **Éléments inventés** : 3 textes sur 3 en contiennent que le gardien n'a pas signalés (une grotte, une pierre levée, un berger anonyme qui fait doublon avec Tomas). Inventer est permis tant que les notes ne sont pas contredites.
 - **Gardien sur ces 3 préparations** : 2 refus, un à tort (il reproche au texte de placer le temple à l'ouest, ce que le texte ne dit pas) et un discutable (Frère Aubin qui installe un autel en forêt, alors que sa fiche le situe au temple), et une vraie contradiction manquée. Cette série ne montre donc pas son utilité.
 - **Question gênante** : « Votre gardien sert-il à quelque chose ? » → Oui, mais pas de façon fiable. Exemple justifié, dans un autre essai (« Crée un forgeron pour le village », qwen3.8-27b, 24/12/2026, `sorties/essais/forgeron.txt`) : il a refusé « Gorin le Forgeron » en citant la « Forge de Garet » des notes, et la version suivante s'appelait Garet. À l'inverse, avec gpt-oss-20b, il a laissé passer un deuxième forgeron. Ce qui est sûr, ce sont les contrôles en code, testés, et la validation du MJ : rien n'est écrit sans son clic.
+
+## D18 · Comparaison de deux modèles sur la même demande (25/12/2026)
+
+- **Protocole** : celui de D17, même code (f4ad4fe), avec gpt-oss-120b. Sorties : `sorties/essais/serie_finale_120b/`.
+
+| | qwen3.8-27b | gpt-oss-120b |
+|---|---:|---:|
+| Exécutions terminées | 3 sur 3 | 2 sur 3 |
+| Appels (moyenne) | 11 | 18 |
+| Tokens (moyenne, entrée et sortie) | 33 600 | 43 070 |
+| Durée (moyenne, attentes comprises) | 256 s | 240 s |
+| Coût (moyenne) | 0,0363 $ | 0,0159 $ |
+| Zones trouvées par analyse du monde | 11, 11, 7 (coupée) | 7, 5 |
+| Contradiction du temple trouvée | 3 fois sur 3 | 0 fois sur 2 |
+
+- **Les chemins diffèrent** : gpt-oss-120b appelle l'analyste des joueurs à chaque exécution et fait 2 propositions, qwen ne l'appelle jamais et en fait 1. Les coûts ne portent donc pas sur le même travail. L'analyste des joueurs a coûté 0,0027 $ en moyenne avec gpt-oss-120b.
+- **L'exécution arrêtée** : le gardien a refusé à tort deux versions d'une rencontre. L'orchestrateur a alors voulu corriger une contradiction qui n'existe pas, le MJ simulé n'a pas tranché, et il a redemandé trois fois la même action. Le code l'a arrêté (3 décisions impossibles à la suite), avec la création déjà validée et écrite. Défaut connu, non corrigé : changer le code maintenant rendrait ces mesures caduques.
+- **Textes produits, relus par Claude** (5 textes) : 0 « vous », 0 FP, 3 touchent au secret du culte sans dire que c'en est un, 4 contiennent un élément inventé non signalé, 2 ont une contradiction discutable avec les notes.
+- **Choix** : qwen3.8-27b reste le modèle par défaut. Il coûte environ deux fois plus, mais il a terminé ses 3 exécutions et trouvé plus de zones.
+- **Limite** : trois exécutions par modèle montrent une tendance, pas une preuve. Les moyennes ne comptent que les exécutions terminées.
+- **Question gênante** : « Pourquoi garder le modèle le plus cher ? » → À quelques centimes par préparation, une zone manquée coûte plus au MJ que la différence de prix. Pour un grand volume, le choix serait à refaire avec plus d'essais.
