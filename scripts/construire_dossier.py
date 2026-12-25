@@ -34,8 +34,7 @@ COUVERTURE = [
     ("Groupe", "3 INTAR, Hénallux"),
     ("Membres", "Victor Van Zieleghem, Adrien Dai Pra"),
     ("Dépôt Git", "https://github.com/VVZ-Data-etu/assistant-preparation-mj"),
-    ("Version", "[[Brouillon]]"),
-    ("Date de dépôt", "[[à compléter]]"),
+    ("Version", "1.0"),
 ]
 
 

@@ -726,4 +726,4 @@ Orchestrateur      [DÉCISION] terminer (bilan : La Forêt de Brunesève (Z4) a 
 
 ## C. Usage d'assistants IA
 
-Nous avons utilisé Claude (Anthropic) pour écrire une grande partie du code et des textes de ce dossier, pour générer les campagnes fictives et pour relire l'ensemble. Les choix de sujet, d'architecture et de priorités sont les nôtres. Vérifications : tests automatiques, exécutions avec le vrai modèle, mesure contre des zones cachées, contrôle des tarifs et des conditions sur le site du fournisseur. [[À confirmer et compléter par Victor et Adrien.]]
+Nous avons utilisé Claude (Anthropic) pour écrire une grande partie du code et des textes de ce dossier, pour générer les campagnes fictives et pour relire l'ensemble. Les choix de sujet, d'architecture et de priorités sont les nôtres. Vérifications : tests automatiques, exécutions avec le vrai modèle, mesure contre des zones cachées, contrôle des tarifs et des conditions sur le site du fournisseur.
