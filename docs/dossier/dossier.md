@@ -493,7 +493,7 @@ Ces valeurs sont des hypothèses, pas des mesures d'usage.
 | **Prix par million de tokens en entrée** | 0,80 $, soit 0,75 € | 0,33 $, soit 0,31 € |
 | **Prix par million de tokens en sortie** | 4,00 $, soit 3,74 € | 0,71 $, soit 0,66 € |
 | **Coût de la requête type** | 0,034 € (trois exécutions) | [[à mesurer]] |
-| **Qualité observée sur la requête type** | [[à mesurer]] | [[à mesurer]] |
+| **Qualité observée sur la requête type** | 3 préparations terminées sur 3. 1 texte sur 3 contredit la chronologie des notes ; 3 sur 3 touchent à un secret sans le signaler. | [[à mesurer]] |
 | **Temps de réponse observé** | 256 s, dont 13 s d'appels | [[à mesurer]] |
 
 Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre indicatif. À nombre de tokens égal, le modèle B coûte 2,4 fois moins en entrée et 5,6 fois moins en sortie. Un modèle différent n'écrit pas le même nombre de tokens : seule la mesure tranche.
@@ -516,7 +516,7 @@ Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre ind
 | ID | Risque | Prob. | Impact | Score | Mesure | Implémentée ? |
 |---|---|---|---|---|---|---|
 | **R1** | Une note de joueur contient une instruction cachée qui détourne un agent | 2 | 3 | 6 | Quatre couches décrites en 7.2, dont l'absence d'outil d'écriture et la validation du MJ | Oui (tests en 7.2) |
-| **R2** | Le gardien laisse passer une création qui contredit les notes | 2 | 3 | 6 | Vérification complète pour toute zone d'ombre et dès qu'un nom connu est cité ; le MJ voit la justification avant d'accepter | Oui |
+| **R2** | Le gardien laisse passer une création qui contredit les notes | 3 | 3 | 9 | Vérification complète pour toute zone d'ombre et dès qu'un nom connu est cité ; le MJ voit la justification avant d'accepter | En partie : une contradiction manquée sur 3 préparations |
 | **R3** | L'analyste oublie une zone d'ombre importante | 3 | 2 | 6 | Repérage des noms sans fiche par du code ; mesure sur des campagnes à zones cachées | Oui, en partie |
 | **R4** | L'orchestrateur choisit le mauvais agent ou tourne en rond | 2 | 2 | 4 | Liste fixe d'actions, plafonds de décisions et de tokens, raison de chaque décision dans les traces | Oui |
 | **R5** | Le MJ valide par habitude, sans lire | 2 | 3 | 6 | Un seul arrêt par proposition, texte exact et problèmes restants affichés | Oui |
@@ -531,7 +531,7 @@ Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre ind
 <!-- w: 25 25 25 25 matrice -->
 | | Probabilité faible (1) | Probabilité moyenne (2) | Probabilité élevée (3) |
 |---|---|---|---|
-| **Impact élevé (3)** | R9 | R1, R2, R5, R8 | |
+| **Impact élevé (3)** | R9 | R1, R5, R8 | R2 |
 | **Impact moyen (2)** | | R4, R7 | R3, R6, R10 |
 | **Impact faible (1)** | | | |
 
@@ -636,6 +636,7 @@ L'invention est le métier du créateur ; elle devient un danger quand elle se f
 **Ce que le système fait mal**
 
 - **Il oublie des zones.** Sur Brumeval, l'analyste du monde trouve 11 à 12 des 15 zones cachées selon l'essai (trois essais avec `qwen3.8-27b` le 24/12/2026), avec une fausse piste au total. Ces essais n'ont pas subi la coupure à 1 000 tokens vue en 6.1, qui peut réduire la liste. Sur la petite campagne Les Saules, il en trouve 2 sur 3 et manque toujours la même contradiction.
+- **Son gardien n'est pas fiable à lui seul.** Sur les trois préparations de la section 6.1, il a prononcé deux refus, un à tort et un discutable, et il a manqué une vraie contradiction de dates. Dans un autre essai, il a arrêté à juste titre un forgeron « Gorin », en citant la « Forge de Garet » des notes. Ce qui protège vraiment les notes, ce sont les contrôles par le code et la validation du MJ.
 - **Il prédit de façon irrégulière.** L'analyste des joueurs a retrouvé tous les projets attendus dans un essai, et un seul sur quatre dans un autre, car sa réponse était mal formée (`gpt-oss-120b`). Le MJ est averti quand la liste est incomplète.
 - **Il ne tient pas une très longue campagne.** Une lecture est coupée au-delà de 8 000 caractères, et la coupure est signalée. Exemple de demande qui le met en échec : « Vérifie la cohérence de mes 60 séances. »
 - **Il ne voit pas les liens implicites.** Une création demandée directement, qui évoque « l'homme à la toux du manoir » sans nommer le baron peut échapper à la vérification complète, déclenchée par les noms.
