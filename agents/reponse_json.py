@@ -26,33 +26,26 @@ def extraire_json(texte, cle):
 
 
 def objets_complets(texte, cle):
-    """Réponse coupée en plein JSON : récupère les objets déjà écrits en entier dans la liste `cle`.
-    Parcourt le texte après la clé et garde chaque objet { ... } dont les accolades se ferment."""
+    """Réponse coupée ou mal formée : récupère les objets lisibles de la liste `cle`, un par un.
+    Un objet cassé (accolade en trop ou manquante) est sauté sans perdre les suivants."""
     position = texte.find(f'"{cle}"')
-    debut = texte.find("[", position) if position != -1 else -1
-    if debut == -1:
+    i = texte.find("[", position) if position != -1 else -1
+    if i == -1:
         return []
-    objets, profondeur, ouverture, dans_chaine, echappe = [], 0, None, False, False
-    for i in range(debut + 1, len(texte)):
-        c = texte[i]
-        if dans_chaine:
-            echappe = c == "\\" and not echappe
-            if c == '"' and not echappe:
-                dans_chaine = False
+    objets, casse, lecteur = [], False, json.JSONDecoder(strict=False)
+    while i + 1 < len(texte):
+        i += 1
+        if texte[i] == "]" and not casse:
+            break  # fin de la liste ; après un objet cassé, ce peut être la fin d'une liste intérieure
+        if texte[i] != "{":
             continue
-        if c == '"':
-            dans_chaine, echappe = True, False
-        elif c == "{":
-            if profondeur == 0:
-                ouverture = i
-            profondeur += 1
-        elif c == "}":
-            profondeur -= 1
-            if profondeur == 0:
-                try:
-                    objets.append(json.loads(texte[ouverture:i + 1]))
-                except ValueError:
-                    pass
-        elif c == "]" and profondeur == 0:
-            break
+        try:
+            objet, fin = lecteur.raw_decode(texte, i)
+        except ValueError:
+            casse = True
+            continue
+        if not set(objet) <= {"fichier", "extrait"}:  # une source d'un objet cassé n'est pas un élément de la liste
+            objets.append(objet)
+            casse = False
+        i = fin - 1
     return objets

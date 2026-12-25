@@ -184,8 +184,12 @@ def _analyser_monde(etat, _):
         traces.tracer(analyste_monde.NOM, "INFO", "Analyse réutilisée : les notes n'ont pas changé, aucun appel au modèle.")
     else:
         analyse = analyste_monde.analyser(etat.campagne)
-        fichier.parent.mkdir(parents=True, exist_ok=True)
-        fichier.write_text(json.dumps(analyse, ensure_ascii=False, indent=2), encoding="utf-8")
+        if analyse.get("reponse_coupee"):  # pas gardée pour la prochaine fois : il peut y manquer des zones
+            etat.avertissements.append(f"Réponse de l'analyste du monde mal formée : {len(analyse['zones'])} zones "
+                                       "lisibles, il peut en manquer.")
+        else:
+            fichier.parent.mkdir(parents=True, exist_ok=True)
+            fichier.write_text(json.dumps(analyse, ensure_ascii=False, indent=2), encoding="utf-8")
     etat.ajouter_zones(analyse["zones"])
     if analyse.get("lectures_coupees"):
         etat.avertissements.append("Notes trop longues, l'analyste du monde n'a pas tout lu : "
@@ -377,7 +381,10 @@ def _faire_choisir_mj(etat, arguments):
 
 def _terminer(etat, arguments):
     etat.statut = "termine"
-    etat.message = str(arguments.get("bilan") or "").strip() or "Préparation terminée."
+    titres = {x["id"]: x["titre"] for x in etat.zones + etat.predictions + etat.propositions}
+    # le MJ ne connaît pas les identifiants : « P2 » devient le titre
+    bilan = re.sub(r"\b[ZJP]\d+\b", lambda m: f"« {titres[m[0]]} »" if m[0] in titres else m[0], str(arguments.get("bilan") or ""))
+    etat.message = bilan.strip() or "Préparation terminée."
     traces.reponse(superviseur.NOM, etat.message)
     return "Préparation terminée."
 
