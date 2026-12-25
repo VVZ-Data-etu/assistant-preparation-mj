@@ -33,7 +33,7 @@ def _creer(**parametres):
     try:
         return creer(**parametres)
     except openai.RateLimitError as erreur:
-        limite = re.search(r"output tokens per minute.*?Limit (\d+)", str(erreur), re.S)
+        limite = re.search(r"Request too large.*?output tokens per minute.*?Limit (\d+)", str(erreur), re.S)
         if not limite or "max_tokens" in parametres:
             raise
         traces.tracer("Groq", "INFO", f"Sortie estimée trop longue : requête renvoyée, {limite[1]} tokens de réponse au plus.")
