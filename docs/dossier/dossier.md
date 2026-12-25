@@ -168,15 +168,12 @@ Demande de la démo (CU1), sur la campagne Brumeval.
 | 2 | Orchestrateur | Comprend qu'il faut d'abord savoir ce qui existe sur la forêt, et lance l'analyste du monde | Demande du MJ |
 | 3 | Analyste du monde | Lit les notes et le journal. Trouve que la forêt de Brunesève est vide et que les moutons disparus n'ont pas d'explication. | Fiches de zone (JSON) |
 | 4 | Code | Vérifie que chaque extrait cité existe mot pour mot ; rejette les zones sans preuve | Zones acceptées, dans l'état partagé |
-| 5 | Orchestrateur | Retient les zones liées à la forêt et demande au MJ lesquelles préparer | Identifiants des zones |
-| 6 | MJ | Coche la forêt et les moutons | Choix du MJ |
-| 7 | Orchestrateur | Lance le créateur sur la forêt, avec une consigne | Fiche de zone, nature « lieu » |
-| 8 | Créateur | Rédige le lieu. Pour une rencontre, il chercherait d'abord des monstres dans l'API. | Proposition `P1` |
-| 9 | Code, puis gardien | Le code contrôle la longueur et les noms. Le gardien fait une vérification complète, car la cible est une zone d'ombre. | Verdict et problèmes. Si refus : retour au créateur, 3 essais au plus. |
-| 10 | MJ | Voit le texte exact, le fichier visé, la justification et les problèmes restants. Refuse : « moins de combat, plus d'enquête ». | Raison du refus, retenue |
-| 11 | Orchestrateur | Relance le créateur sur la même zone, avec la raison du MJ dans la consigne | Nouvelle consigne, puis `P2` |
-| 12 | MJ, puis code | Le MJ valide. Le code écrit la note ; l'ancienne version, s'il y en a une, va dans l'historique. | `mj/lieux/foret_de_bruneseve.md` |
-| 13 | Orchestrateur | Passe aux moutons, puis termine avec un bilan | Bilan : écrits, refusés, non traités |
+| 5 | Orchestrateur | Choisit la zone de la forêt et lance le créateur avec une consigne. Si plusieurs zones se valent, il demande d'abord au MJ de choisir. | Fiche de zone, nature « lieu » |
+| 6 | Créateur | Rédige le lieu. Pour une rencontre, il chercherait d'abord des monstres dans l'API. | Proposition `P1` |
+| 7 | Code, puis gardien | Le code contrôle la longueur et les noms. Le gardien fait une vérification complète, car la cible est une zone d'ombre. | Verdict et problèmes. Si refus : retour au créateur, 3 essais au plus. |
+| 8 | MJ | Voit le texte exact, le fichier visé, la justification et les problèmes restants. Valide, modifie ou refuse. | Décision, et raison en cas de refus |
+| 9 | Code | Validé ou modifié : écrit la note ; l'ancienne version, s'il y en a une, va dans l'historique. Refusé : n'écrit rien et retient la raison. | `mj/lieux/foret_de_bruneseve.md` |
+| 10 | Orchestrateur | Après un refus, relance le créateur avec la raison du MJ, change de sujet ou s'arrête. Sinon, termine avec un bilan. | Bilan : écrits, refusés, non traités |
 
 ## 3.4 Contexte et mémoire
 
@@ -204,7 +201,7 @@ Les agents échangent du JSON de forme fixe, jamais du texte libre. Ils ne se pa
  "id": "Z3", "statut": "ouverte"}
 ```
 
-**Réponse mal formée.** Le code essaie dans l'ordre : retirer le texte autour du JSON ; garder les zones complètes si la réponse a été coupée ; demander une seule réparation au modèle. Si rien ne marche, l'analyse est déclarée en échec et affichée comme telle : une panne ne passe jamais pour « aucune zone trouvée ».
+**Réponse mal formée.** Le code essaie dans l'ordre : retirer le texte autour du JSON ; garder les zones complètes si la réponse a été coupée ; demander une seule réparation au modèle. Si rien ne marche, l'analyse est déclarée en échec et affichée comme telle : une panne ne passe jamais pour « aucune zone trouvée ». Une analyse incomplète est signalée au MJ et n'est pas réutilisée.
 
 ## 3.6 Décisions d'architecture
 
@@ -217,7 +214,7 @@ Les agents échangent du JSON de forme fixe, jamais du texte libre. Ils ne se pa
 | **Contexte** | Le MJ écrit une phrase libre, et le chemin change selon la demande et les résultats. |
 | **Options envisagées** | **Orchestrateur en code (if/else)** : 0 token, toujours la même décision, facile à tester ; mais le MJ doit cocher des cases. **Routeur** (un seul appel de classement) : peu cher ; mais il ne peut pas enchaîner selon ce que l'analyse trouve. **Superviseur LLM** : comprend la phrase et s'adapte ; coûte des tokens à chaque décision et peut mal choisir. |
 | **Choix** | Superviseur LLM, pour garder la demande libre et l'enchaînement selon les résultats. |
-| **Conséquences** | Un coût et une latence en plus : 4 247 tokens sur 12 235, soit 35 %, dans la préparation simple de la section 5.4. Deux exécutions peuvent suivre des chemins différents. **Si on passait au code** : les demandes mixtes (« regarde ce qui manque et prépare la forêt ») devraient être découpées par le MJ. Le gardien n'est pas laissé au choix du LLM : le lancer est obligatoire, donc c'est du code, et cela épargne des appels. **Si on retirait les garde-fous** : une boucle créateur-gardien sans fin viderait le quota du jour. |
+| **Conséquences** | Un coût et une latence en plus : 17 % du coût de la requête type (section 6.1), et 35 % des tokens de la préparation simple de la section 5.4. Deux exécutions peuvent suivre des chemins différents. **Si on passait au code** : les demandes mixtes (« regarde ce qui manque et prépare la forêt ») devraient être découpées par le MJ. Le gardien n'est pas laissé au choix du LLM : le lancer est obligatoire, donc c'est du code, et cela épargne des appels. **Si on retirait les garde-fous** : une boucle créateur-gardien sans fin viderait le quota du jour. |
 
 ### Décision 2
 
@@ -442,19 +439,23 @@ Exécutions réelles du 24/12/2026 avec le modèle `openai/gpt-oss-20b`. La pré
 
 ## 6.1 Mesure sur une requête type
 
-Requête type : CU1, « Les joueurs vont sûrement aller dans la forêt, prépare-moi quelque chose », sur la campagne Brumeval, avec validation de la première proposition. Moyenne de trois exécutions, chacune sur les notes de départ et sans analyse réutilisée.
+Requête type : CU1, « Les joueurs vont sûrement aller dans la forêt, prépare-moi quelque chose », sur la campagne Brumeval, avec `qwen/qwen3.8-27b`. Moyenne de trois exécutions du 25/12/2026, chacune sur les notes de départ, sans analyse réutilisée, avec validation de la proposition montrée au MJ.
 
 <!-- w: 30 14 19 19 18 -->
 | Agent | Appels LLM | Tokens en entrée | Tokens en sortie | Coût (€) |
 |---|---|---|---|---|
-| Orchestrateur | [[à mesurer]] | | | |
-| Analyste du monde | [[à mesurer]] | | | |
-| Analyste des joueurs | [[à mesurer]] | | | |
-| Créateur | [[à mesurer]] | | | |
-| Gardien | [[à mesurer]] | | | |
-| **Total** | | | | |
+| Orchestrateur | 3,0 | 6 185 | 303 | 0,0058 |
+| Analyste du monde | 3,0 | 12 066 | 1 514 | 0,0147 |
+| Créateur | 1,7 | 2 979 | 873 | 0,0055 |
+| Gardien | 3,3 | 9 436 | 244 | 0,0080 |
+| Analyste des joueurs | 0 | 0 | 0 | 0 |
+| **Total** | **11,0** | **30 666** | **2 934** | **0,0339** |
 
-Coût = (tokens en entrée × prix d'entrée + tokens en sortie × prix de sortie) ÷ 1 000 000, converti au taux de référence de la BCE du 21/12/2026 : 1 € = 1,0707 $.
+Coût = (tokens en entrée × 0,80 $ + tokens en sortie × 4,00 $) ÷ 1 000 000, converti au taux de référence de la BCE du 21/12/2026 : 1 € = 1,0707 $.
+
+- **Écart** : de 0,026 à 0,048 €. L'exécution la plus chère est celle où le gardien a refusé deux versions. L'objectif de moins de 0,10 € est tenu dans les trois cas.
+- **Durée** : 256 secondes en moyenne (de 182 à 393), dont 13 d'appels au modèle. Le reste est surtout de l'attente due aux limites de l'offre gratuite. L'objectif de 5 minutes n'est donc pas tenu dans une exécution sur trois.
+- **Ce que la moyenne ne montre pas** : l'orchestrateur n'a pas appelé l'analyste des joueurs pour cette demande. Seul, sur Brumeval, il a coûté 3 appels et 6 404 tokens (`gpt-oss-120b`, un essai). Dans la troisième exécution, l'analyse a été coupée par la limite de sortie de Groq : 7 zones au lieu de 11, le MJ en est averti. Une première série avait été interrompue par cette limite, gérée depuis.
 
 ## 6.2 Hypothèses de volume
 
@@ -466,7 +467,7 @@ Le système serait proposé comme service à des MJ. Une requête est une prépa
 | **Utilisateurs actifs par jour** | 3 / 29 / 286 | 20, 200 ou 2 000 MJ inscrits (un club, une communauté en ligne, un petit service). Chacun prépare une séance par semaine, donc un septième est actif un jour donné. |
 | **Requêtes par utilisateur et par jour** | 2 | Une préparation principale, puis une seconde après un changement d'avis ou un refus |
 | **Jours d'utilisation par mois** | 30 | Loisir : les séances ont lieu aussi le week-end |
-| **Part des requêtes avec itérations supplémentaires** | [[à mesurer]] | Taux de refus du gardien et du MJ observé dans les traces |
+| **Part des requêtes avec itérations supplémentaires** | 1 sur 3 | Une exécution sur trois a demandé 3 essais au créateur. Trop peu d'essais pour un taux fiable ; ce surcoût est déjà dans la moyenne. |
 
 Ces valeurs sont des hypothèses, pas des mesures d'usage.
 
@@ -475,13 +476,13 @@ Ces valeurs sont des hypothèses, pas des mesures d'usage.
 <!-- w: 25 25 25 25 -->
 | Scénario | Requêtes par mois | Coût mensuel, modèle A | Coût mensuel, modèle B |
 |---|---|---|---|
-| **Faible** (20 MJ) | 170 | [[à calculer]] | [[à calculer]] |
-| **Moyen** (200 MJ) | 1 700 | [[à calculer]] | [[à calculer]] |
-| **Élevé** (2 000 MJ) | 17 000 | [[à calculer]] | [[à calculer]] |
+| **Faible** (20 MJ) | 170 | 5,76 € | [[à calculer]] |
+| **Moyen** (200 MJ) | 1 700 | 58 € | [[à calculer]] |
+| **Élevé** (2 000 MJ) | 17 000 | 576 € | [[à calculer]] |
 
 **Coûts hors LLM.** API des règles : gratuite, mais sans garantie de service. Hébergement de l'interface : 5,49 € hors TVA par mois pour un petit serveur (Hetzner CX23, tarif en vigueur depuis le 15/06/2026), dans les trois scénarios, à condition d'ajouter d'abord des comptes par MJ. Temps du MJ pour lire et décider : 5 à 10 minutes par préparation (hypothèse) ; c'est le coût principal pour l'utilisateur.
 
-**Ce qui casse en premier si le volume augmente : le débit, pas le prix.** L'offre gratuite de Groq limite `qwen/qwen3.8-27b` à 10 requêtes par minute, 100 par jour, 8 000 tokens par minute et 200 000 par jour (relevé du 23/12/2026). L'offre payante monte à 1 000 requêtes et 250 000 tokens par minute. [[Nombre de préparations par jour possibles en offre gratuite : à calculer après la mesure.]]
+**Ce qui casse en premier si le volume augmente : le débit, pas le prix.** L'offre gratuite de Groq limite `qwen/qwen3.8-27b` à 10 requêtes par minute, 100 par jour, 8 000 tokens par minute et 200 000 par jour (relevé du 23/12/2026) ; pendant nos essais, il a aussi refusé des réponses de plus de 1 000 tokens par minute. L'offre payante monte à 1 000 requêtes et 250 000 tokens par minute. À 33 600 tokens par préparation, l'offre gratuite permet 5 préparations par jour : le scénario faible (6 par jour) la dépasse déjà.
 
 ## 6.4 Comparaison de deux modèles
 
@@ -491,9 +492,9 @@ Ces valeurs sont des hypothèses, pas des mesures d'usage.
 | **Nom du modèle** | `qwen/qwen3.8-27b` (Preview) | `openai/gpt-oss-120b` (Production) |
 | **Prix par million de tokens en entrée** | 0,80 $, soit 0,75 € | 0,33 $, soit 0,31 € |
 | **Prix par million de tokens en sortie** | 4,00 $, soit 3,74 € | 0,71 $, soit 0,66 € |
-| **Coût de la requête type** | [[à mesurer]] | [[à mesurer]] |
+| **Coût de la requête type** | 0,034 € (trois exécutions) | [[à mesurer]] |
 | **Qualité observée sur la requête type** | [[à mesurer]] | [[à mesurer]] |
-| **Temps de réponse observé** | [[à mesurer]] | [[à mesurer]] |
+| **Temps de réponse observé** | 256 s, dont 13 s d'appels | [[à mesurer]] |
 
 Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre indicatif. À nombre de tokens égal, le modèle B coûte 2,4 fois moins en entrée et 5,6 fois moins en sortie. Un modèle différent n'écrit pas le même nombre de tokens : seule la mesure tranche.
 
@@ -502,10 +503,10 @@ Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre ind
 <!-- w: 34 20 20 26 -->
 | Piste | Agent concerné | Gain estimé | Effet sur la qualité |
 |---|---|---|---|
-| Réutiliser l'analyse tant que les notes n'ont pas changé (en place) | Analyste du monde | 100 % du coût de l'agent tant qu'aucune note n'a été validée entre-temps | Aucun : l'analyse ne dépend pas de la demande du MJ |
-| Modèle moins cher pour l'orchestrateur | Orchestrateur | 59 % en entrée, 82 % en sortie avec `gpt-oss-120b`, à tokens égaux | Risque de mauvais choix d'agent. [[À tester.]] |
-| Vérification légère quand aucun élément connu n'est cité (en place) | Gardien | [[à mesurer]] | Un lien non nommé avec les notes peut passer |
-| Plafond de contexte de l'analyste (en place) | Analyste du monde | [[à mesurer]] | Des zones peuvent être oubliées sur une longue campagne |
+| Réutiliser l'analyse tant que les notes n'ont pas changé (en place) | Analyste du monde | 43 % du coût de la requête type, tant qu'aucune note n'a été validée entre-temps | Aucun : l'analyse ne dépend pas de la demande du MJ |
+| Modèle moins cher pour l'orchestrateur | Orchestrateur | 63 % du coût de l'agent, soit 11 % du total, avec `gpt-oss-120b` à tokens égaux (calcul) | Risque de mauvais choix d'agent, à mesurer avant de l'adopter |
+| Vérification légère quand aucun élément connu n'est cité (en place) | Gardien | Environ la moitié d'une vérification : 1 appel au lieu de 2 (estimation) | Un lien non nommé avec les notes peut passer |
+| Plafond de contexte de l'analyste (en place) | Analyste du monde | Non chiffré : il évite surtout qu'une requête trop grosse soit refusée | Des zones peuvent être oubliées sur une longue campagne |
 
 # 7. Risques, sécurité, gouvernance
 
@@ -523,6 +524,7 @@ Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre ind
 | **R7** | L'API des règles est en panne, ou le créateur invente des statistiques | 2 | 2 | 4 | L'erreur est rendue à l'agent, sans plantage, et le MJ est averti ; monstres et difficulté contrôlés par du code | Oui |
 | **R8** | De vraies données personnelles (prénoms, santé, vie privée) dans les notes partent chez Groq | 2 | 3 | 6 | Campagnes fictives ; en production : pseudonymes, information des joueurs, accord de sous-traitance | Oui pour le prototype |
 | **R9** | Une écriture abîme les notes du MJ | 1 | 3 | 3 | Ancienne version gardée dans l'historique | Oui |
+| **R10** | Une proposition touche à un secret du MJ sans le signaler, et le MJ le lit à la table | 3 | 2 | 6 | Consigne au créateur ; relecture par le MJ avant validation | En partie : 3 textes sur 3 ne le signalaient pas |
 
 ### Matrice probabilité × impact
 
@@ -530,7 +532,7 @@ Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre ind
 | | Probabilité faible (1) | Probabilité moyenne (2) | Probabilité élevée (3) |
 |---|---|---|---|
 | **Impact élevé (3)** | R9 | R1, R2, R5, R8 | |
-| **Impact moyen (2)** | | R4, R7 | R3, R6 |
+| **Impact moyen (2)** | | R4, R7 | R3, R6, R10 |
 | **Impact faible (1)** | | | |
 
 ## 7.2 Prompt injection
@@ -580,6 +582,7 @@ L'invention est le métier du créateur ; elle devient un danger quand elle se f
 | Tours de l'analyste du monde | 4 | `agents/analyste_monde.py`, `creer_agent` |
 | Taille du contexte de l'analyste du monde | 6 000 tokens estimés | `agents/agent_econome.py` |
 | Attente après un refus de débit (erreur 429) | 10, 20, 30 puis 60 secondes | `outils/reglages_llm.py` |
+| Taille d'une réponse, si Groq refuse la requête pour ce motif | La limite indiquée par Groq (1 000 tokens) | `outils/reglages_llm.py` |
 | Durée d'un appel au modèle | 120 secondes | `common/llm.py`, `client` |
 | Tours de l'analyste des joueurs | 2 pour questionner, puis 1 pour prédire ; 6 000 tokens estimés | `agents/analyste_joueurs.py` |
 | Tours du créateur et du gardien | 3 et 2 ; 6 000 tokens estimés | `agents/createur.py`, `agents/gardien.py` |
@@ -632,7 +635,7 @@ L'invention est le métier du créateur ; elle devient un danger quand elle se f
 
 **Ce que le système fait mal**
 
-- **Il oublie des zones.** Sur Brumeval, l'analyste du monde trouve 11 à 12 des 15 zones cachées selon l'essai (trois essais avec `qwen3.8-27b` le 24/12/2026), avec une fausse piste au total. Sur la petite campagne Les Saules, il en trouve 2 sur 3 et manque toujours la même contradiction.
+- **Il oublie des zones.** Sur Brumeval, l'analyste du monde trouve 11 à 12 des 15 zones cachées selon l'essai (trois essais avec `qwen3.8-27b` le 24/12/2026), avec une fausse piste au total. Ces essais n'ont pas subi la coupure à 1 000 tokens vue en 6.1, qui peut réduire la liste. Sur la petite campagne Les Saules, il en trouve 2 sur 3 et manque toujours la même contradiction.
 - **Il prédit de façon irrégulière.** L'analyste des joueurs a retrouvé tous les projets attendus dans un essai, et un seul sur quatre dans un autre, car sa réponse était mal formée (`gpt-oss-120b`). Le MJ est averti quand la liste est incomplète.
 - **Il ne tient pas une très longue campagne.** Une lecture est coupée au-delà de 8 000 caractères, et la coupure est signalée. Exemple de demande qui le met en échec : « Vérifie la cohérence de mes 60 séances. »
 - **Il ne voit pas les liens implicites.** Une création demandée directement, qui évoque « l'homme à la toux du manoir » sans nommer le baron peut échapper à la vérification complète, déclenchée par les noms.
@@ -689,35 +692,35 @@ Forme demandée après les réponses du MJ :
 
 ## B. Traces d'exécution
 
-Demande CU1 sur Brumeval, `qwen/qwen3.8-27b`, 24/12/2026. L'analyse du monde venait d'être faite et a été réutilisée. Extrait jusqu'à la première décision du MJ ; les attentes après une erreur 429 et les textes longs sont retirés. [[À remplacer par une des trois exécutions mesurées pour la section 6.]]
+Première des trois exécutions de la section 6.1 : 9 appels, 27 308 tokens, 182 secondes, 25/12/2026. Les attentes imposées par Groq sont retirées et les textes longs sont coupés.
 
 ```
-MJ                 [HUMAIN] Demande : Les joueurs vont sûrement aller dans la forêt, prépare-moi quelque chose.
-Orchestrateur      [LLM] appel au modèle : 1497 tokens envoyés, 51 reçus, 0.88 s
-Orchestrateur      [DÉCISION] analyser_monde. Le MJ parle de la forêt sans zone identifiée : je cherche les zone [...]
-Analyste du monde  [INFO] Analyse réutilisée : les notes n'ont pas changé, aucun appel au modèle.
-Orchestrateur      [LLM] appel au modèle : 2056 tokens envoyés, 102 reçus, 0.69 s
-Orchestrateur      [DÉCISION] faire_choisir_mj (cibles : Z3, Z4, Z1). Le MJ veut préparer la forêt : Z3 (forêt v [...]
-MJ                 [HUMAIN] À préparer : Z3, Z4
-Orchestrateur      [LLM] appel au modèle : 2072 tokens envoyés, 130 reçus, 0.84 s
-Orchestrateur      [DÉCISION] creer (cible : Z3, consigne : Décris la Forêt de Brunesève : ambiance, dangers, po [...]
-Créateur           [LLM] appel au modèle : 1488 tokens envoyés, 34 reçus, 0.46 s
-Créateur           [ACTION] monstres_par_puissance(fp='1/4')
-Créateur           [LLM] appel au modèle : 1726 tokens envoyés, 27 reçus, 0.39 s
-Créateur           [ACTION] fiche_monstre(index='wolf')
-Créateur           [LLM] appel au modèle : 1826 tokens envoyés, 34 reçus, 0.4 s
-Créateur           [ACTION] calculer_difficulte(monstres='wolf:2')
-Créateur           [INFO] Contexte d'environ 2061 tokens ou dernier tour : réponse finale demandée, sans outils.
-Créateur           [LLM] appel au modèle : 1515 tokens envoyés, 474 reçus, 2.35 s
-Gardien            [INFO] Vérification complète. Éléments connus cités : bruneseve, village, grise, lanterne, loups.
-Gardien            [LLM] appel au modèle : 2212 tokens envoyés, 76 reçus, 0.46 s
-Gardien            [ACTION] lire_fichier(chemin='mj/intrigues/lanterne_grise.md')
+MJ                 [HUMAIN] Demande : Les joueurs vont sûrement aller dans la forêt, prépare-m [...]
+Orchestrateur      [LLM] appel au modèle : 1797 tokens envoyés, 58 reçus, 1.28 s
+Orchestrateur      [DÉCISION] analyser_monde. Le MJ demande de préparer la forêt mais les zone [...]
+Analyste du monde  [LLM] appel au modèle : 2192 tokens envoyés, 106 reçus, 0.45 s
+Analyste du monde  [ACTION] lire_dossier(dossier='mj')
+Analyste du monde  [ACTION] lire_dossier(dossier='journal')
+Analyste du monde  [ACTION] lire_dossier(dossier='fiches_joueurs')
+Analyste du monde  [ACTION] noms_sans_fiche()
+Analyste du monde  [LLM] appel au modèle : 4599 tokens envoyés, 84 reçus, 0.76 s
+Analyste du monde  [ACTION] chercher(texte='temple')
+Analyste du monde  [ACTION] chercher(texte='forêt')
+Analyste du monde  [ACTION] chercher(texte='frère')
+Analyste du monde  [LLM] appel au modèle : 5275 tokens envoyés, 1568 reçus, 4.04 s
+Orchestrateur      [LLM] appel au modèle : 2288 tokens envoyés, 143 reçus, 0.97 s
+Orchestrateur      [DÉCISION] creer (cible : Z4, consigne : Le MJ demande de préparer quelque  [...]
+Créateur           [LLM] appel au modèle : 1668 tokens envoyés, 303 reçus, 0.88 s
+Gardien            [INFO] Vérification complète. Éléments connus cités : bruneseve, berger, la [...]
+Gardien            [LLM] appel au modèle : 2317 tokens envoyés, 103 reçus, 0.61 s
 Gardien            [ACTION] lire_fichier(chemin='mj/intrigues/disparitions.md')
-Gardien            [LLM] appel au modèle : 2485 tokens envoyés, 35 reçus, 0.6 s
-Gardien            [ACTION] lire_fichier(chemin='journal/seance_04.md')
-Gardien            [INFO] Contexte d'environ 2878 tokens ou dernier tour : réponse finale demandée, sans outils.
-Gardien            [LLM] appel au modèle : 2331 tokens envoyés, 8 reçus, 0.42 s
-MJ                 [HUMAIN] Refusé : Forêt de Brunesève. Raison : moins de combat, plus d'enquête
+Gardien            [ACTION] lire_fichier(chemin='mj/intrigues/lanterne_grise.md')
+Gardien            [ACTION] chercher(texte='berger')
+Gardien            [INFO] Contexte d'environ 2999 tokens ou dernier tour : réponse finale dema [...]
+Gardien            [LLM] appel au modèle : 2362 tokens envoyés, 8 reçus, 0.65 s
+MJ                 [HUMAIN] Validé : Forêt de Brunesève, écrit dans mj/lieux/foret_de_bruneseve.md
+Orchestrateur      [LLM] appel au modèle : 2332 tokens envoyés, 105 reçus, 0.78 s
+Orchestrateur      [DÉCISION] terminer (bilan : La Forêt de Brunesève (Z4) a été créée et vali [...]
 ```
 
 ## C. Usage d'assistants IA
