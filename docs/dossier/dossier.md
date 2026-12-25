@@ -95,7 +95,7 @@ Le système compte quatre agents et un orchestrateur. Aucun agent n'écrit dans 
 | **Analyste du monde** | Trouver les zones d'ombre et rédiger une fiche pour chacune, avec les contraintes à respecter | Model-Based : il se fait une image du monde (qui existe, où, vivant ou mort) et la compare aux textes | ReAct | Il lit tout au premier tour, puis cherche seulement ce qui lui semble douteux. |
 | **Analyste des joueurs** | Discuter avec le MJ, puis prédire ce que les joueurs vont tenter | Model-Based : il se représente ce que chaque joueur sait et veut | ReAct | La question à poser au MJ dépend de ce qu'il vient de lire dans les notes. |
 | **Créateur** | Combler une zone ou préparer une piste, en respectant la fiche de zone | Goal-Based : une zone à combler, sous contraintes | ReAct, producteur du Self-Critique | Pour une rencontre, il cherche des monstres dans l'API, puis en change s'ils ne conviennent pas au niveau du groupe. Pour un PNJ, un lieu ou une intrigue, il n'a rien à y chercher : un seul appel, sans outil. |
-| **Gardien** (du canon et des règles) | Accepter ou refuser une création, avec un retour précis ; rédiger la correction d'une contradiction une fois que le MJ a tranché | Model-Based : il compare la création à l'état connu du monde | Critique du Self-Critique ; Agentic RAG en vérification complète | En vérification complète, il décide lui-même quoi rechercher dans les notes selon les noms cités, et relance une recherche si le premier résultat ne suffit pas. |
+| **Gardien** (du canon et des règles) | Accepter ou refuser une création, avec un retour précis ; rédiger la correction d'une contradiction une fois que le MJ a tranché | Model-Based : il compare la création à l'état connu du monde | Critique du Self-Critique ; Agentic RAG en vérification complète | En vérification complète, il choisit lui-même quoi rechercher dans les notes selon les noms cités, en un seul tour qui peut contenir plusieurs recherches, puis conclut. |
 
 **Ce qu'on perdrait en fusionnant**
 
@@ -131,7 +131,7 @@ Le système compte quatre agents et un orchestrateur. Aucun agent n'écrit dans 
 
 ## 3.1 Schéma d'architecture
 
-![Schéma d'architecture. Flèches pleines : appels et données. Flèches rouges : passage obligé par le MJ.](images/architecture.png)
+![Schéma d'architecture. Flèches pleines : appels et données. Flèches rouges : passage obligé par le MJ. Non dessinés : le code donne aussi au créateur les notes utiles à son sujet, et l'orchestrateur appelle directement le gardien pour corriger une contradiction.](images/architecture.png)
 
 ## 3.2 Pattern d'orchestration
 
@@ -272,7 +272,7 @@ BPMN décrit un chemin connu d'avance. Ici, deux demandes du même MJ suivent de
 | Demande du MJ | Ce qui est activé | Ce qui ne l'est pas |
 |---|---|---|
 | « Crée-moi un marchand pour le village. » | S9, S15, S16, S18, S20, S25, S26, S13, X1 | Les deux analystes, le choix des sujets |
-| « Qu'est-ce que j'ai oublié dans ma campagne ? » | S1, S5, S6, S11, une proposition par zone choisie (S14), X1 | L'Analyste des joueurs |
+| « Qu'est-ce que j'ai oublié dans ma campagne ? » | S1, S5, S6, S11, une proposition par zone choisie (S13, S14), X1 | L'Analyste des joueurs |
 
 BPMN pourrait représenter ces cas (passerelles inclusives, sous-processus ad hoc), mais le schéma serait moins lisible sur trois points :
 
@@ -423,15 +423,15 @@ python scripts/verifier_llm.py    (le modèle répond)
 streamlit run app.py              (ouvre http://localhost:8501)
 ```
 
-L'installation a pris environ 3 minutes sur notre ordinateur, avec une partie des paquets déjà en cache. Pour essayer : choisir la campagne `brumeval`, écrire la demande CU1, cocher une zone, refuser la première proposition avec une raison, puis valider la suivante. La note apparaît dans « Lire les notes de la campagne ».
+L'installation a pris environ 3 minutes sur notre ordinateur, avec une partie des paquets déjà en cache. Pour essayer : choisir la campagne `brumeval`, écrire la demande CU1, cocher une zone si l'assistant le demande, refuser la première proposition avec une raison, puis valider la suivante. La note apparaît dans « Lire les notes de la campagne ».
 
 ## 5.4 Captures du panneau de traces
 
 Exécutions réelles du 24/12/2026 avec le modèle `openai/gpt-oss-20b`. La préparation des deux premières captures a demandé 7 appels, 12 235 tokens et 43 secondes, dont 20 d'attente imposée par la limite de débit de Groq.
 
-![Exécution normale. On voit l'agent actif, les tokens de chaque agent et le total, le refus du MJ (« plus vieux et bourru ») et l'attente après une erreur 429.](images/capture_execution.png){11}
+![Exécution normale. On voit l'agent actif, les tokens de chaque agent et le total, le refus du MJ (« plus vieux et bourru ») et l'attente après une erreur 429.](images/capture_execution.png){13}
 
-![Validation humaine. On voit la deuxième version, qui suit le refus (68 ans, bourru), le fichier visé, l'avis du gardien et le choix du MJ. Rien n'est encore écrit.](images/capture_validation.png){10.5}
+![Validation humaine. On voit la deuxième version, qui suit le refus (68 ans, bourru), le fichier visé, l'avis du gardien et le choix du MJ. Rien n'est encore écrit.](images/capture_validation.png){12}
 
 ![Erreur gérée. Groq a refusé trois fois un appel à un outil qui n'était plus proposé. La préparation s'arrête avec la raison, sans rien perdre, et le MJ peut la continuer.](images/capture_erreur.png){11}
 
@@ -494,7 +494,7 @@ Ces valeurs sont des hypothèses, pas des mesures d'usage.
 | **Prix par million de tokens en sortie** | 4,00 $, soit 3,74 € | 0,71 $, soit 0,66 € |
 | **Coût de la requête type** | 0,034 € (trois exécutions) | 0,015 € (deux exécutions terminées) |
 | **Qualité observée sur la requête type** | 3 préparations terminées sur 3. 11, 11 et 7 zones trouvées, dont la contradiction du temple 3 fois sur 3. 1 texte sur 3 contredit la chronologie des notes ; 3 sur 3 touchent à un secret sans le signaler. | 2 préparations terminées sur 3. 7 et 5 zones trouvées, jamais la contradiction du temple. Sur 5 textes, 2 contradictions discutables ; 3 touchent à un secret sans le signaler. |
-| **Temps de réponse observé** | 256 s, dont 13 s d'appels | 240 s |
+| **Temps de réponse observé** | 256 s, dont 13 s d'appels | 240 s, dont 11 s d'appels |
 
 Prix : console.groq.com/docs/models, relevé du 23/12/2026, donnés à titre indicatif. Mesures du 25/12/2026, même demande et même code, trois exécutions par modèle : une tendance, pas une preuve.
 
