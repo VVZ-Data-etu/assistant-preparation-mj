@@ -16,6 +16,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import httpx
+import openai
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agents import createur, gardien
@@ -506,6 +509,20 @@ class TestOutils(Base):
         self.assertEqual(titres('{"zones": [%s, %s, %s]}' % (a[:-1], b, c)), ["B", "C"])        # accolade manquante
         self.assertEqual(titres('{"zones": [%s, %s' % (a, b[:-9])), ["A"])                      # réponse coupée
         self.assertEqual(titres('{"zones": [%s], "autres": [%s]}' % (a, b)), ["A"])             # l'autre liste est ignorée
+
+    def test_sortie_trop_longue_renvoyee_avec_une_limite(self):
+        recus = []
+        def creer(**parametres):
+            recus.append(parametres)
+            if "max_tokens" not in parametres:
+                raise openai.RateLimitError("Request too large on output tokens per minute (OTPM): Limit 1000, Requested 1344",
+                                            response=httpx.Response(429, request=httpx.Request("POST", "http://x")), body=None)
+            return "réponse"
+        client = mock.Mock()
+        client.chat.completions.create = creer
+        with mock.patch.object(reglages_llm, "_client_du_kit", lambda: client):
+            self.assertEqual(reglages_llm._creer(model="m"), "réponse")
+        self.assertEqual([p.get("max_tokens") for p in recus], [None, 1000])
 
     def test_quota_du_jour_dit_clairement(self):
         def refuser(parametres, agent):
