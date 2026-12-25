@@ -16,7 +16,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import httpx
 import openai
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -516,7 +515,7 @@ class TestOutils(Base):
             recus.append(parametres)
             if "max_tokens" not in parametres:
                 raise openai.RateLimitError("Request too large on output tokens per minute (OTPM): Limit 1000, Requested 1344",
-                                            response=httpx.Response(429, request=httpx.Request("POST", "http://x")), body=None)
+                                            response=mock.MagicMock(status_code=429), body=None)
             return "réponse"
         client = mock.Mock()
         client.chat.completions.create = creer
