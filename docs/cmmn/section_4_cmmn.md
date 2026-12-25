@@ -23,7 +23,7 @@ BPMN décrit un chemin connu d'avance. Ici, deux demandes du même MJ suivent de
 | Demande du MJ | Ce qui est activé | Ce qui ne l'est pas |
 |---|---|---|
 | « Crée-moi un marchand pour le village. » | S9, S15, S16, S18, S20, S25, S26, S13, X1 | Les deux analystes, le choix des sujets |
-| « Qu'est-ce que j'ai oublié dans ma campagne ? » | S1, S5, S6, S11, une proposition par zone choisie (S14), X1 | L'Analyste des joueurs |
+| « Qu'est-ce que j'ai oublié dans ma campagne ? » | S1, S5, S6, S11, une proposition par zone choisie (S13, S14), X1 | L'Analyste des joueurs |
 
 BPMN pourrait représenter ces cas (passerelles inclusives, sous-processus ad hoc), mais le schéma serait moins lisible sur trois points :
 

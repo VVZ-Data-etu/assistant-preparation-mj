@@ -1,0 +1,47 @@
+<!doctype html><meta charset=utf-8><style>
+body{margin:0;background:#fff;font-family:Carlito,Calibri,Arial,sans-serif}svg{display:block}
+.t{font-weight:700;font-size:19px;fill:#16161D}.s{font-size:15px;fill:#44444f}.l{font-size:14.5px;fill:#333}.w{fill:#fff}
+.r{fill:#c8371a;font-weight:700}.halo{paint-order:stroke;stroke:#fff;stroke-width:5px}</style>
+<svg width="1180" height="860" viewBox="0 0 1180 860" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#55555f"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FF5A36"/></marker></defs>
+<!-- MJ + interface -->
+<rect x="30" y="30" width="190" height="90" rx="45" fill="#FFE9E3" stroke="#FF5A36" stroke-width="2.5"/><text class="t" x="125" y="70" text-anchor="middle">Maître du jeu</text><text class="s" x="125" y="93" text-anchor="middle">décide</text>
+<rect x="430" y="30" width="330" height="90" rx="8" fill="#F2F2F5" stroke="#8a8a96" stroke-width="1.5"/><text class="t" x="595" y="65" text-anchor="middle">Interface Streamlit</text><text class="s" x="595" y="90" text-anchor="middle">demande, validation, panneau de traces</text>
+<!-- orch -->
+<rect x="380" y="200" width="430" height="100" rx="8" fill="#16161D"/><text class="t w" x="595" y="236" text-anchor="middle" style="fill:#fff">Orchestrateur (LLM)</text><text class="s" x="595" y="260" text-anchor="middle" style="fill:#ddd">choisit la suite d'après la demande et l'état</text><text class="s" x="595" y="281" text-anchor="middle" style="fill:#ffb3a1">plafonds en code : essais, tokens, appels, décisions</text>
+<!-- agents -->
+<g><rect x="30" y="400" width="235" height="92" rx="8" fill="#E4ECFB" stroke="#4a6fc4" stroke-width="1.8"/><text class="t" x="147" y="438" text-anchor="middle">Analyste du monde</text><text class="s" x="147" y="463" text-anchor="middle">zones d'ombre</text>
+<rect x="305" y="400" width="235" height="92" rx="8" fill="#E4ECFB" stroke="#4a6fc4" stroke-width="1.8"/><text class="t" x="422" y="438" text-anchor="middle">Analyste des joueurs</text><text class="s" x="422" y="463" text-anchor="middle">prédictions</text>
+<rect x="580" y="400" width="205" height="92" rx="8" fill="#E4ECFB" stroke="#4a6fc4" stroke-width="1.8"/><text class="t" x="682" y="438" text-anchor="middle">Créateur</text><text class="s" x="682" y="463" text-anchor="middle">propositions</text>
+<rect x="945" y="400" width="205" height="92" rx="8" fill="#E4ECFB" stroke="#4a6fc4" stroke-width="1.8"/><text class="t" x="1047" y="438" text-anchor="middle">Gardien</text><text class="s" x="1047" y="463" text-anchor="middle">verdict, problèmes</text></g>
+<!-- state -->
+<rect x="905" y="185" width="245" height="130" rx="8" fill="#FFF6DC" stroke="#c99a1a" stroke-width="1.8"/><text class="t" x="1027" y="215" text-anchor="middle">État partagé</text><text class="s" x="1027" y="239" text-anchor="middle">zones, prédictions,</text><text class="s" x="1027" y="259" text-anchor="middle">propositions, avis,</text><text class="s" x="1027" y="279" text-anchor="middle">décisions du MJ</text><text class="s" x="1027" y="301" text-anchor="middle" style="font-style:italic">écrit par le code</text>
+<!-- data -->
+<g fill="#E9F5EE" stroke="#3f9468" stroke-width="1.8"><rect x="30" y="640" width="165" height="110" rx="8"/><rect x="210" y="640" width="125" height="110" rx="8"/><rect x="350" y="640" width="190" height="110" rx="8"/><rect x="580" y="640" width="205" height="110" rx="8"/></g>
+<text class="t" x="112" y="673" text-anchor="middle">Notes du MJ</text><text class="s" x="112" y="697" text-anchor="middle">monde, PNJ, lieux,</text><text class="s" x="112" y="717" text-anchor="middle">intrigues, règles</text>
+<text class="t" x="272" y="673" text-anchor="middle">Journal</text><text class="s" x="272" y="697" text-anchor="middle">séances jouées</text>
+<text class="t" x="445" y="673" text-anchor="middle">Joueurs</text><text class="s" x="445" y="697" text-anchor="middle">notes personnelles,</text><text class="s" x="445" y="717" text-anchor="middle">fiches de personnage</text>
+<text class="t" x="682" y="673" text-anchor="middle">API des règles</text><text class="s" x="682" y="697" text-anchor="middle">dnd5eapi.co : monstres,</text><text class="s" x="682" y="717" text-anchor="middle">statistiques</text>
+<path d="M272 750V800" stroke="#55555f" stroke-width="1.8"/><g fill="none" stroke="#55555f" stroke-width="1.8" marker-end="url(#a)">
+<path d="M595 120V197"/>
+<path d="M430 300V335H147V397" marker-start="url(#a)"/><path d="M500 300V365H422V397" marker-start="url(#a)"/><path d="M682 300V397" marker-start="url(#a)"/>
+<path d="M810 235H902" marker-start="url(#a)"/>
+<path d="M788 432H942"/><path d="M945 462H788"/>
+<path d="M90 640V495"/><path d="M240 640V495"/><path d="M305 640V540H350V495"/><path d="M470 640V495"/><path d="M682 640V495"/>
+<path d="M390 640V590H165V495"/>
+<path d="M100 750V800H1090V495"/>
+</g>
+<g fill="none" stroke="#FF5A36" stroke-width="2.8">
+<path d="M222 62H427" marker-end="url(#b)"/><path d="M430 92H224" marker-end="url(#b)"/>
+<path d="M430 108H330V165H15V695H27" marker-end="url(#b)"/></g>
+<text class="l" x="325" y="52" text-anchor="middle">demande, réponses</text><text class="l r" x="325" y="86" text-anchor="middle">valider, modifier, refuser ?</text>
+<text class="l r halo" x="30" y="188">écriture par le code, seulement après la réponse du MJ</text>
+<text class="l halo" x="605" y="163">demande, campagne</text><text class="l halo" x="856" y="226" text-anchor="middle">lit, dépose</text>
+<text class="l halo" x="285" y="325" text-anchor="middle">tâche, puis résultats</text><text class="l halo" x="690" y="352">zone, puis proposition</text>
+<text class="l halo" x="865" y="422" text-anchor="middle">proposition</text><text class="l halo" x="865" y="481" text-anchor="middle">problèmes</text><text class="l r halo" x="865" y="505" text-anchor="middle">3 essais au plus</text>
+<text class="l halo" x="82" y="560" text-anchor="end">lecture</text><text class="l halo" x="345" y="583" text-anchor="middle">fiches</text><text class="l halo" x="478" y="560">notes, fiches</text><text class="l halo" x="690" y="560">monstres, statistiques</text>
+<text class="l halo" x="600" y="793" text-anchor="middle">recherche dans les notes et le journal</text>
+<!-- legend -->
+<g transform="translate(30 828)"><rect width="20" height="14" fill="#E4ECFB" stroke="#4a6fc4"/><text class="l" x="28" y="12">agent (LLM)</text><rect x="140" width="20" height="14" fill="#E9F5EE" stroke="#3f9468"/><text class="l" x="168" y="12">données et outils réels</text><rect x="345" width="20" height="14" fill="#FFF6DC" stroke="#c99a1a"/><text class="l" x="373" y="12">mémoire de la préparation</text><path d="M570 7H610" stroke="#FF5A36" stroke-width="2.8"/><text class="l" x="618" y="12">passe par le MJ</text><path d="M745 7H785" stroke="#55555f" stroke-width="1.8"/><text class="l" x="793" y="12">appel ou données</text></g>
+</svg>
