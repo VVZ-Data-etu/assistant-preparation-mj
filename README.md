@@ -13,11 +13,22 @@ sans sa validation**.
 
 Il faut **Python 3.10 ou plus récent** et Git. Récupérez le dépôt, puis entrez dans son dossier. Toutes les commandes se lancent à la racine du dépôt.
 
+Sous Windows (PowerShell) :
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+Sous Linux ou macOS :
+
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate          # Windows : .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env               # Windows : copy .env.example .env
+cp .env.example .env
 ```
 
 Si PowerShell refuse l'activation (« l'exécution de scripts est désactivée »), lancez d'abord
